@@ -240,14 +240,8 @@ export default function CreateOrderModal({ isOpen, onClose, user, onSuccess }: C
                     <div className="flex gap-4">
                       <div className="w-24">
                         <label className="block text-xs text-gray-400 mb-1">Cant.</label>
-                        <input
-                          type="number"
-                          min="1"
-                          max="10"
-                          value={item.quantity}
-                          onChange={e => updateItem(item.product_id, 'quantity', Number(e.target.value))}
-                          className="w-full bg-black border border-gray-700 text-white rounded px-2 py-1 text-sm text-center"
-                        />
+                        {/* Cada repuesto es una pieza única: siempre 1 */}
+                        <div className="w-full bg-black border border-gray-800 text-gray-400 rounded px-2 py-1 text-sm text-center" title="Cada repuesto es una pieza única">1</div>
                       </div>
                       <div className="flex-1">
                         <label className="block text-xs text-gray-400 mb-1">Precio Final Negociado (COP)</label>

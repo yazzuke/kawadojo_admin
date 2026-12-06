@@ -57,7 +57,10 @@ function PartPicker({ parts, onPick }: { parts: SavedImpexPart[]; onPick: (part:
               onClick={() => { onPick(p); setTerm(''); }}
               className="w-full flex justify-between gap-2 px-3 py-2 text-left text-xs hover:bg-[#2a2a2a]"
             >
-              <span className="truncate text-gray-200">{p.name_es || p.name_en || p.part_no}</span>
+              <span className="truncate text-gray-200">
+                {p.name_es || p.name_en || p.part_no}
+                {(p.name_es || p.name_en) && p.part_no && <span className="ml-2 font-mono text-[10px] text-gray-500">{p.part_no}</span>}
+              </span>
               <span className="shrink-0 font-mono text-blue-400">{formatUsd(p.price_usd || 0)}</span>
             </button>
           ))}
@@ -332,7 +335,13 @@ export default function QuoteComparator({ drafts, setDrafts, parts, rates, usdJp
                         return (
                           <div key={partId} className="p-2.5 space-y-1.5">
                             <div className="flex items-center gap-2 text-sm">
-                              <span className="flex-1 min-w-0 truncate text-gray-200" title={partName(partId)}>{partName(partId)}</span>
+                              <span className="flex-1 min-w-0 flex items-baseline gap-2" title={[partName(partId), partsById.get(partId)?.part_no].filter(Boolean).join(' · ')}>
+                                <span className="truncate text-gray-200">{partName(partId)}</span>
+                                {/* Código Kawasaki al lado del nombre */}
+                                {partsById.get(partId)?.part_no && partName(partId) !== partsById.get(partId)?.part_no && (
+                                  <span className="shrink-0 font-mono text-[11px] text-kawa-green/80 bg-kawa-green/10 border border-kawa-green/20 rounded px-1.5 py-px">{partsById.get(partId)?.part_no}</span>
+                                )}
+                              </span>
                               <div className="flex items-center gap-1 shrink-0">
                                 <button onClick={() => setQty(d.id, partId, line.quantity - 1)} className="bg-gray-800 w-6 h-6 rounded text-white text-xs">−</button>
                                 <span className="text-white w-5 text-center font-bold text-xs">{line.quantity}</span>

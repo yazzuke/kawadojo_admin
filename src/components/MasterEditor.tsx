@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import { AlertTriangle, ArrowRight, Check, ImageOff, ImagePlus, Loader2 } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Check, ImageOff, ImagePlus, Loader2, X } from 'lucide-react';
 import type { Category } from '../types/product';
 import AiDescriptionBox from './AiDescriptionBox';
 import {
@@ -18,6 +18,7 @@ interface Initial {
   category_id?: string | null;
   oem_code?: string | null;
   photo_product_id?: string | null;
+  image_urls?: string[]; // Fotos propias de la ficha
   model_ids?: string[]; // Motos guardadas en la ficha
 }
 
@@ -159,12 +160,54 @@ export default function MasterEditor({ products: rawProducts, options, categorie
   // Ficha nueva sin productos todavía (ej. una pieza que nunca has tenido)
   const standalone = rawProducts.length === 0;
 
+  // Fotos propias de la ficha. En una ficha que ya existe se suben al instante;
+  // en una nueva se guardan aquí y se suben apenas se cree la ficha
+  const [ownPhotos, setOwnPhotos] = useState<string[]>(initial?.image_urls ?? []);
+  const [pending, setPending] = useState<File[]>([]);
+  const previews = useMemo(() => pending.map(f => URL.createObjectURL(f)), [pending]);
+  useEffect(() => () => previews.forEach(u => URL.revokeObjectURL(u)), [previews]);
+
+  const addOwnPhotos = async (list: FileList | null) => {
+    const files = Array.from(list || []);
+    if (fileInput.current) fileInput.current.value = '';
+    if (!files.length) return;
+    const big = files.filter(f => f.size > MAX_PHOTO_MB * 1024 * 1024);
+    if (big.length) { toast.error(`Cada foto puede pesar máximo ${MAX_PHOTO_MB} MB (${big.map(f => f.name).join(', ')})`); return; }
+    if (files.length > 10) { toast.error('Máximo 10 fotos por vez'); return; }
+    const masterId = initial?.master_id;
+    if (!masterId) { setPending(prev => [...prev, ...files]); return; }
+    try {
+      setUploading(true);
+      const res = await productMasterService.addMasterPhotos(masterId, files);
+      setOwnPhotos(res.image_urls);
+      toast.success(files.length === 1 ? 'Foto subida a la ficha' : `${files.length} fotos subidas a la ficha`);
+    } catch (err) {
+      toast.error(apiError(err, 'No se pudieron subir las fotos'));
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  // Quitar una foto o volverla la principal (la primera)
+  const changeOwnPhotos = async (next: string[]) => {
+    const masterId = initial?.master_id;
+    if (!masterId) return;
+    const before = ownPhotos;
+    setOwnPhotos(next);
+    try {
+      setOwnPhotos((await productMasterService.setMasterPhotos(masterId, next)).image_urls);
+    } catch (err) {
+      setOwnPhotos(before);
+      toast.error(apiError(err, 'No se pudieron cambiar las fotos'));
+    }
+  };
+
   const submit = async () => {
     if (!name.trim()) { toast.error('Ponle un nombre a la ficha'); return; }
     if (standalone) {
       try {
         setSaving(true);
-        await productMasterService.unify({
+        const res = await productMasterService.unify({
           master_id: initial?.master_id ?? null,
           name: name.trim(),
           group_tag: effectiveTag,
@@ -177,7 +220,16 @@ export default function MasterEditor({ products: rawProducts, options, categorie
           product_ids: [],
           apply: {},
         });
-        toast.success(initial?.master_id ? 'Ficha guardada' : `Ficha "${name.trim()}" creada`);
+        // Las fotos que escogiste antes de crearla
+        if (pending.length) {
+          try {
+            await productMasterService.addMasterPhotos(res.master_id, pending);
+            setPending([]);
+          } catch (err) {
+            toast.error(apiError(err, 'La ficha se creó, pero las fotos no se subieron. Ábrela y súbelas otra vez.'));
+          }
+        }
+        toast.success(initial?.master_id ? 'Ficha guardada' : `Ficha "${name.trim()}" creada${pending.length ? ` con ${pending.length} fotos` : ''}`);
         onDone();
       } catch (err) {
         toast.error(apiError(err, 'No se pudo guardar la ficha'));
@@ -343,9 +395,74 @@ export default function MasterEditor({ products: rawProducts, options, categorie
               ))}
             </div>
           ) : standalone ? (
-            <p className="text-sm text-gray-500">
-              Las fotos se agregan cuando exista el primer producto de esta pieza (en Productos con "Desde una ficha", o al convertir la cotización de Impex en lote).
-            </p>
+            <div className="space-y-2">
+              {ownPhotos.length + previews.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {ownPhotos.map((url, i) => (
+                    <div key={url} className={`relative group rounded-lg border-2 ${i === 0 ? 'border-kawa-green' : 'border-transparent'}`}>
+                      <Thumb src={url} size="w-20 h-20" />
+                      {i === 0 ? (
+                        <span className="absolute bottom-0.5 left-0.5 bg-kawa-green text-black text-[9px] font-bold px-1 rounded">Principal</span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => changeOwnPhotos([url, ...ownPhotos.filter(u => u !== url)])}
+                          className="absolute bottom-0.5 left-0.5 bg-black/80 text-white text-[9px] px-1 rounded opacity-0 group-hover:opacity-100"
+                        >
+                          Hacer principal
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => changeOwnPhotos(ownPhotos.filter(u => u !== url))}
+                        title="Quitar de la ficha"
+                        className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-red-500 text-white flex items-center justify-center opacity-0 group-hover:opacity-100"
+                      >
+                        <X size={12} />
+                      </button>
+                    </div>
+                  ))}
+                  {previews.map((src, i) => (
+                    <div key={src} className={`relative group rounded-lg border-2 border-dashed ${ownPhotos.length === 0 && i === 0 ? 'border-kawa-green' : 'border-gray-600'}`}>
+                      <img src={src} alt="" className="w-20 h-20 rounded object-cover" />
+                      <span className="absolute bottom-0.5 left-0.5 bg-black/80 text-[9px] text-gray-200 px-1 rounded">Sin subir</span>
+                      <button
+                        type="button"
+                        onClick={() => setPending(prev => prev.filter((_, j) => j !== i))}
+                        title="Quitar"
+                        className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-red-500 text-white flex items-center justify-center opacity-0 group-hover:opacity-100"
+                      >
+                        <X size={12} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => fileInput.current?.click()}
+                  disabled={uploading}
+                  className="flex items-center gap-1.5 text-xs text-gray-200 hover:text-kawa-green px-3 py-1.5 border border-gray-700 hover:border-kawa-green rounded-lg disabled:opacity-50"
+                >
+                  {uploading ? <Loader2 size={13} className="animate-spin" /> : <ImagePlus size={13} />}
+                  {uploading ? 'Subiendo...' : 'Agregar fotos'}
+                </button>
+                <span className="text-[11px] text-gray-500">
+                  {initial?.master_id
+                    ? 'Quedan en la ficha y las heredan los productos que crees desde ella o al convertir la cotización en lote. La primera es la principal.'
+                    : 'Se suben al darle "Crear ficha". Luego las heredan los productos que crees desde ella.'}
+                </span>
+                <input
+                  ref={fileInput}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
+                  multiple
+                  className="hidden"
+                  onChange={e => addOwnPhotos(e.target.files)}
+                />
+              </div>
+            </div>
           ) : (
             <p className="text-sm text-gray-500">Ningún producto del grupo tiene fotos todavía.</p>
           )}

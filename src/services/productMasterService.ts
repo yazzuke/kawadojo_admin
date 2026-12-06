@@ -52,6 +52,7 @@ export interface ProductMaster {
   category: { id: string; name: string } | null;
   oem_code: string | null;
   photo_product_id: string | null;
+  image_urls?: string[]; // Fotos propias de la ficha (la primera es la principal)
   products: MasterProductRow[];
   model_ids?: string[]; // Motos guardadas en la ficha
   options: MasterOptions;
@@ -128,6 +129,21 @@ export const productMasterService = {
   // Liga productos del inventario a una ficha; con applyMasterData les pone nombre, descripción, motos y fotos de la ficha
   async link(masterId: string, productIds: string[], applyMasterData = true): Promise<{ linked: number; renamed: number; photos_copied: number }> {
     const res = await api.post(`/product-masters/${masterId}/link`, { product_ids: productIds, apply_master_data: applyMasterData }, { timeout: 90_000 });
+    return res.data.data;
+  },
+  // Fotos propias de la ficha: sirven aunque todavía no tenga productos
+  async addMasterPhotos(masterId: string, files: File[]): Promise<{ master_id: string; image_urls: string[] }> {
+    const form = new FormData();
+    files.forEach(f => form.append('images', f));
+    const res = await api.post(`/product-masters/${masterId}/photos`, form, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 120_000,
+    });
+    return res.data.data;
+  },
+  // Ordena o quita fotos de la ficha (la primera es la principal)
+  async setMasterPhotos(masterId: string, imageUrls: string[]): Promise<{ master_id: string; image_urls: string[] }> {
+    const res = await api.put(`/product-masters/${masterId}/photos`, { image_urls: imageUrls });
     return res.data.data;
   },
   async detach(productId: string) {

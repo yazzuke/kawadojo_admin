@@ -408,6 +408,9 @@ Los productos vuelven a quedar disponibles en la tienda. Esto no se puede deshac
                 </p>
                 <p className="text-gray-300">{order.address.zip_code}</p>
                 <p className="text-gray-300">Tel: {order.address.phone}</p>
+                {order.address.document_id && (
+                  <p className="text-gray-300">Cédula: {order.address.document_id}</p>
+                )}
               </div>
             ) : (
               <p className="text-gray-400">No hay dirección registrada</p>

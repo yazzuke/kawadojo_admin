@@ -60,6 +60,8 @@ export interface OrderAddress {
   zip_code: string;
   country: string;
   phone: string;
+  /** Cédula de quien recibe (envíos por Interrapidísimo) */
+  document_id?: string | null;
   is_default: boolean;
   created_at: string;
 }

@@ -1,0 +1,42 @@
+name: Deploy to droplet
+
+# Cada push a main sube el admin al droplet y lo reconstruye (ci-deploy.sh en el servidor).
+# Secreto necesario: DEPLOY_SSH_KEY (llave privada que en el servidor solo puede desplegar).
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-admin
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Deploy
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy
+          chmod 600 ~/.ssh/deploy
+          echo "134.209.33.33 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEtLBCWDiWLoeO/Ah8mgsyVbCn/eHlQL5ICsMoybuO0T" > ~/.ssh/known_hosts
+          git archive --format=tar HEAD | ssh -i ~/.ssh/deploy -o BatchMode=yes root@134.209.33.33 admin
+
+      - name: Check the admin answers
+        run: |
+          for i in $(seq 1 20); do
+            if curl -fsS -o /dev/null https://admin.kawadojo.com/; then echo "Admin OK"; exit 0; fi
+            sleep 6
+          done
+          echo "::error::El admin no responde después del despliegue"
+          exit 1

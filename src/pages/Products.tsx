@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Plus, Pencil, Trash2, Search, X, Copy, Layers, Loader2 } from 'lucide-react';
+import { Plus, Pencil, Trash2, Search, X, Copy, Layers, Loader2, Store } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { productService } from '../services/productService';
 import { apiError, productMasterService } from '../services/productMasterService';
 import { categoryService } from '../services/categoryService';
 import type { Product, Category } from '../types/product';
 import ProductModal from '../components/ProductModal';
+import MarketplaceModal from '../components/MarketplaceModal';
 
 export default function ProductsPage() {
   const [products, setProducts] = useState<Product[]>([]);
@@ -33,6 +34,7 @@ export default function ProductsPage() {
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [duplicateData, setDuplicateData] = useState<Partial<Product> | undefined>(undefined);
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
+  const [marketplaceProduct, setMarketplaceProduct] = useState<Product | null>(null);
   
   const [isBatchEditModalOpen, setIsBatchEditModalOpen] = useState(false);
   const [isBatchEditing, setIsBatchEditing] = useState(false);
@@ -467,6 +469,13 @@ export default function ProductsPage() {
                 >
                   <Copy size={20} />
                 </button>
+                <button
+                  onClick={() => setMarketplaceProduct(product)}
+                  className="p-2 bg-[#1877F2] rounded-lg text-white hover:bg-[#166fe5] transition-colors"
+                  title="Publicar en Marketplace"
+                >
+                  <Store size={20} />
+                </button>
                 {(!product.order_items || product.order_items.length === 0) ? (
                   <button
                     onClick={() => setDeleteConfirm(product.id)}
@@ -595,6 +604,10 @@ export default function ProductsPage() {
           onClose={handleModalClose}
           onSuccess={handleModalSuccess}
         />
+      )}
+
+      {marketplaceProduct && (
+        <MarketplaceModal product={marketplaceProduct} onClose={() => setMarketplaceProduct(null)} />
       )}
 
       {/* Delete Confirmation */}

@@ -13,6 +13,7 @@ import {
   Save,
   X,
   RefreshCw,
+  Trash2,
 } from 'lucide-react';
 import { orderService } from '../services/orderService';
 import type { Order, OrderStatus, OrderItem } from '../types/order';
@@ -84,6 +85,25 @@ export default function OrderInfoPage() {
       console.error('Error loading order:', error);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleDeleteOrder = async () => {
+    if (!order) return;
+    const ok = window.confirm(
+      `¿Borrar la orden ${order.order_number} por completo?
+
+Los productos vuelven a quedar disponibles en la tienda. Esto no se puede deshacer.`
+    );
+    if (!ok) return;
+    try {
+      await orderService.deleteUnpaid(order.id);
+      navigate('/orders');
+    } catch (error) {
+      const message =
+        (error as { response?: { data?: { error?: string } } })?.response?.data?.error ||
+        'No se pudo borrar la orden';
+      alert(message);
     }
   };
 
@@ -293,6 +313,10 @@ export default function OrderInfoPage() {
   const statusInfo = getStatusInfo(order.status);
   const payment = order.payments?.[0];
   const paymentStatusInfo = payment ? getPaymentStatusInfo(payment.status) : null;
+  // Solo órdenes que nunca se pagaron (pruebas o pedidos que no se concretaron)
+  const canDelete =
+    ['pending', 'awaiting_payment', 'cancelled'].includes(order.status) &&
+    !(order.payments ?? []).some((p) => p.status === 'paid' || p.paid_at);
 
   return (
     <div className="space-y-6">
@@ -313,6 +337,16 @@ export default function OrderInfoPage() {
           </div>
         </div>
         <div className="flex items-center gap-3">
+          {canDelete && (
+            <button
+              onClick={handleDeleteOrder}
+              className="flex items-center gap-2 px-3 py-2 rounded-lg border border-red-500/50 text-red-400 hover:bg-red-500/10 transition-colors text-sm"
+              title="Borra la orden por completo y devuelve los productos a la tienda"
+            >
+              <Trash2 size={16} />
+              Borrar orden
+            </button>
+          )}
           <span className={`px-4 py-2 rounded-lg text-white font-medium ${statusInfo.color}`}>
             {statusInfo.label}
           </span>

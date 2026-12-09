@@ -115,13 +115,19 @@ export type OrderStatus =
 export type PaymentMethod = 
   | 'transfer'
   | 'cash'
-  | 'online';
+  | 'online'
+  | 'mercadopago';
 
 export type PaymentStatus = 
   | 'pending'
   | 'paid'
   | 'failed'
-  | 'refunded';
+  | 'refunded'
+  // Estados de MercadoPago
+  | 'approved'
+  | 'rejected'
+  | 'in_process'
+  | 'cancelled';
 
 export interface OrderFilters {
   user_id?: string;
@@ -241,6 +247,7 @@ export const PAYMENT_METHODS = [
   { value: 'transfer', label: 'Transferencia' },
   { value: 'cash', label: 'Efectivo' },
   { value: 'online', label: 'En Línea' },
+  { value: 'mercadopago', label: 'MercadoPago' },
 ] as const;
 
 export const PAYMENT_STATUSES = [
@@ -248,4 +255,8 @@ export const PAYMENT_STATUSES = [
   { value: 'paid', label: 'Pagado', color: 'bg-green-500' },
   { value: 'failed', label: 'Fallido', color: 'bg-red-500' },
   { value: 'refunded', label: 'Reembolsado', color: 'bg-gray-500' },
+  { value: 'approved', label: 'Pagado (MercadoPago)', color: 'bg-green-500' },
+  { value: 'rejected', label: 'Rechazado', color: 'bg-red-500' },
+  { value: 'in_process', label: 'En revisión', color: 'bg-yellow-500' },
+  { value: 'cancelled', label: 'Cancelado', color: 'bg-gray-500' },
 ] as const;

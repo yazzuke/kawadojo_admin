@@ -106,6 +106,12 @@ export const orderService = {
     return response.data;
   },
 
+  // Borrar una orden sin pagar (devuelve el stock)
+  async deleteUnpaid(id: string): Promise<{ deleted: boolean; order_number: string }> {
+    const response = await api.delete<{ deleted: boolean; order_number: string }>(`/orders/${id}`);
+    return response.data;
+  },
+
   // Verificar pago en efectivo
   async verifyCash(id: string, data: VerifyCashData): Promise<Order> {
     const response = await api.post<Order>(`/orders/${id}/verify-cash`, data);

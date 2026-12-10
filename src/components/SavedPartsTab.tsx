@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Bike, Loader2, RefreshCw, Search, Sparkles, X } from 'lucide-react';
+import { Bike, Copy, Loader2, RefreshCw, Search, Settings2, Sparkles, X } from 'lucide-react';
+import CopyFormatPanel from './CopyFormatPanel';
+import { copyText, formatParts, loadTemplate, saveTemplate, type CopyablePart } from '../Utils/partCopy';
 import { impexService } from '../services/Impex';
 import { categoryService } from '../services/categoryService';
 import type { Category } from '../types/product';
@@ -51,6 +53,11 @@ export default function SavedPartsTab({ onEdit, onSearchPart, exchangeRate, usdE
       setSuggestingModels(false);
     }
   };
+  // Copiar piezas (nombre, código y precio) para mandarlas rápido
+  const [copyTemplate, setCopyTemplate] = useState(loadTemplate);
+  const [formatOpen, setFormatOpen] = useState(false);
+  const [toCopy, setToCopy] = useState<Set<string>>(new Set());
+  const changeTemplate = (t: string) => { setCopyTemplate(t); saveTemplate(t); };
   const [parts, setParts] = useState<SavedImpexPart[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
@@ -144,6 +151,20 @@ export default function SavedPartsTab({ onEdit, onSearchPart, exchangeRate, usdE
   }, [parts]);
 
   const modelsOf = (p: SavedImpexPart) => (p.compatibility || []).map(c => c.moto_models);
+
+  const copyable = (p: SavedImpexPart): CopyablePart => ({
+    name: p.name_es || p.name_en || p.name_ja || p.part_no || 'Repuesto',
+    code: p.part_no || '',
+    price: p.kawadojo_price || 0,
+    models: modelsOf(p).map(m => m.name),
+  });
+  const copyParts = async (list: SavedImpexPart[]) => {
+    if (!list.length) return;
+    const ok = await copyText(formatParts(copyTemplate, list.map(copyable)));
+    if (ok) toast.success(list.length === 1 ? 'Pieza copiada' : `${list.length} piezas copiadas`);
+    else toast.error('El navegador no dejó copiar');
+  };
+  const copySelected = () => copyParts(parts.filter(p => toCopy.has(String(p.id))));
   const matchesModel = (p: SavedImpexPart, id: string | null) =>
     id === null || (id === NONE ? modelsOf(p).length === 0 : modelsOf(p).some(m => m.id === id));
 
@@ -320,6 +341,23 @@ export default function SavedPartsTab({ onEdit, onSearchPart, exchangeRate, usdE
               {suggesting ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />}
               Clasificar sin categoría ({missing})
             </button>
+            <div className="flex items-center">
+              <button
+                onClick={copySelected}
+                disabled={toCopy.size === 0}
+                title={toCopy.size ? 'Copia las piezas marcadas con el formato escogido' : 'Marca piezas en la tabla para copiarlas juntas'}
+                className="flex items-center gap-2 bg-[#1e1e1e] border border-kawa-green/50 text-kawa-green px-3 py-2 rounded-l-lg hover:border-kawa-green disabled:opacity-40 text-sm"
+              >
+                <Copy size={15} /> Copiar{toCopy.size ? ` (${toCopy.size})` : ''}
+              </button>
+              <button
+                onClick={() => setFormatOpen(o => !o)}
+                title="Cambiar qué se copia"
+                className={`px-2 py-2 border border-l-0 rounded-r-lg text-sm ${formatOpen ? 'border-kawa-green bg-kawa-green/15 text-kawa-green' : 'border-kawa-green/50 text-gray-300 hover:text-white bg-[#1e1e1e]'}`}
+              >
+                <Settings2 size={15} />
+              </button>
+            </div>
             <button onClick={fetchAll} className="text-gray-400 hover:text-white p-2" title="Recargar"><RefreshCw size={18} /></button>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -335,6 +373,20 @@ export default function SavedPartsTab({ onEdit, onSearchPart, exchangeRate, usdE
             {modelChips.noModel > 0 && modelChip(NONE, 'Sin modelo', modelChips.noModel, true)}
           </div>
         </div>
+
+        {formatOpen && (
+          <div className="p-4 border-b border-gray-800">
+            <CopyFormatPanel
+              template={copyTemplate}
+              onChange={changeTemplate}
+              sample={(() => {
+                const p = parts.find(x => toCopy.has(String(x.id))) || visible[0];
+                return p ? copyable(p) : null;
+              })()}
+              onClose={() => setFormatOpen(false)}
+            />
+          </div>
+        )}
 
         {askOpen && visible.length > 0 && (
           <div className="p-4 border-b border-gray-800">
@@ -355,6 +407,19 @@ export default function SavedPartsTab({ onEdit, onSearchPart, exchangeRate, usdE
             <table className="w-full">
               <thead className="bg-[#1a1a1a] border-b border-gray-800">
                 <tr className="text-left text-gray-400 text-xs">
+                  <th className="pl-4 py-4 w-8">
+                    <input
+                      type="checkbox"
+                      title="Marcar todas las que se ven para copiarlas"
+                      checked={visible.length > 0 && visible.every(p => toCopy.has(String(p.id)))}
+                      onChange={e => setToCopy(prev => {
+                        const next = new Set(prev);
+                        visible.forEach(p => (e.target.checked ? next.add(String(p.id)) : next.delete(String(p.id))));
+                        return next;
+                      })}
+                      className="w-4 h-4 accent-[#62BE1B]"
+                    />
+                  </th>
                   <th className="p-4 font-semibold uppercase tracking-wider">Pieza</th>
                   <th className="p-4 font-semibold uppercase tracking-wider">Categoría</th>
                   <th className="p-4 font-semibold uppercase tracking-wider">Base (¥)</th>
@@ -373,7 +438,20 @@ export default function SavedPartsTab({ onEdit, onSearchPart, exchangeRate, usdE
                   const profit = sellPrice > 0 ? sellPrice - copCost : 0;
                   const margin = copCost > 0 && sellPrice > 0 ? (profit / copCost) * 100 : 0;
                   return (
-                    <tr key={part.id} className="hover:bg-[#2a2a2a] transition-colors">
+                    <tr key={part.id} className={`hover:bg-[#2a2a2a] transition-colors ${toCopy.has(String(part.id)) ? 'bg-kawa-green/[0.04]' : ''}`}>
+                      <td className="pl-4 py-4 w-8">
+                        <input
+                          type="checkbox"
+                          checked={toCopy.has(String(part.id))}
+                          onChange={() => setToCopy(prev => {
+                            const next = new Set(prev);
+                            const id = String(part.id);
+                            if (next.has(id)) next.delete(id); else next.add(id);
+                            return next;
+                          })}
+                          className="w-4 h-4 accent-[#62BE1B]"
+                        />
+                      </td>
                       <td className="p-4 text-sm max-w-xs">
                         <p className="text-white font-medium truncate" title={part.name_es || part.name_en || part.name_ja || ''}>
                           {part.name_es || part.name_en || part.name_ja}
@@ -422,6 +500,13 @@ export default function SavedPartsTab({ onEdit, onSearchPart, exchangeRate, usdE
                       </td>
                       <td className="p-4 whitespace-nowrap text-center">
                         <div className="flex items-center justify-center gap-2">
+                          <button
+                            onClick={() => copyParts([part])}
+                            title="Copiar nombre, código y precio"
+                            className="bg-kawa-green/10 text-kawa-green border border-kawa-green/30 p-1.5 rounded-md hover:bg-kawa-green/20 transition-colors"
+                          >
+                            <Copy size={13} />
+                          </button>
                           <button onClick={() => onEdit(part)} className="bg-gray-800 text-white px-3 py-1 rounded-md hover:bg-gray-700 transition-colors text-xs font-bold">
                             Editar
                           </button>

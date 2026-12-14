@@ -24,6 +24,7 @@ import ImpexQuotesPage from './pages/ImpexQuotes';
 import ProductMastersPage from './pages/ProductMasters';
 import KitsPage from './pages/Kits';
 import CustomerRequestsPage from './pages/CustomerRequests';
+import CustomerQuotesPage from './pages/CustomerQuotes';
 import AnalyticsPage from './pages/Analytics';
 import AuditLogPage from './pages/AuditLog';
 import GlobalToaster from './Utils/Toast';
@@ -61,6 +62,7 @@ function App() {
               <Route path="/fichas" element={<ProductMastersPage />} />
               <Route path="/kits" element={<KitsPage />} />
               <Route path="/solicitudes" element={<CustomerRequestsPage />} />
+              <Route path="/cotizaciones-clientes" element={<CustomerQuotesPage />} />
               <Route path="/analitica" element={<AnalyticsPage />} />
               <Route path="/historial" element={<AuditLogPage />} />
             </Route>

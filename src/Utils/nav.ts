@@ -19,6 +19,7 @@ import {
   ListOrdered,
   BarChart3,
   History,
+  FileText,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -34,6 +35,7 @@ export const navGroups: NavGroup[] = [
       { to: '/orders', icon: ShoppingBag, label: 'Órdenes' },
       { to: '/analitica', icon: BarChart3, label: 'Analítica' },
       { to: '/solicitudes', icon: Inbox, label: 'Pedidos de clientes' },
+      { to: '/cotizaciones-clientes', icon: FileText, label: 'Cotizaciones clientes' },
       { to: '/users', icon: Users, label: 'Usuarios' },
       { to: '/reviews', icon: MessageSquare, label: 'Reseñas' },
     ],

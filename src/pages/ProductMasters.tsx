@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { ChevronDown, ChevronRight, Layers, Loader2, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react';
 import MasterEditor from '../components/MasterEditor';
+import ImpexPartPicker from '../components/ImpexPartPicker';
+import type { SavedImpexPart } from '../types/impex';
 import { categoryService } from '../services/categoryService';
-import { apiError, productMasterService, type MasterOptions, type MasterProposal, type ProductMaster } from '../services/productMasterService';
+import { apiError, productMasterService, tagFromName, type MasterOptions, type MasterProposal, type ProductMaster } from '../services/productMasterService';
 import type { Category } from '../types/product';
 
 type Tab = 'proposals' | 'masters';
@@ -35,6 +37,8 @@ export default function ProductMastersPage() {
   const [search, setSearch] = useState('');
   // Ficha nueva desde cero (pieza que nunca has tenido)
   const [creating, setCreating] = useState(false);
+  // Pieza de Impex de la que se llena la ficha nueva (nombre, código, categoría y motos)
+  const [fromImpex, setFromImpex] = useState<SavedImpexPart | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -52,7 +56,7 @@ export default function ProductMastersPage() {
 
   useEffect(() => { load(); }, [load]);
 
-  const done = () => { setOpen(null); setCreating(false); load(); };
+  const done = () => { setOpen(null); setCreating(false); setFromImpex(null); load(); };
 
   const q = search.trim().toLowerCase();
   const visibleProposals = useMemo(
@@ -126,9 +130,26 @@ export default function ProductMastersPage() {
               <h2 className="text-white font-semibold">Nueva ficha</h2>
               <p className="text-xs text-gray-500">Para una pieza que todavía no tienes en la tienda. Los productos se le ligan cuando lleguen.</p>
             </div>
-            <button onClick={() => setCreating(false)} className="text-gray-400 hover:text-white"><X size={20} /></button>
+            <button onClick={() => { setCreating(false); setFromImpex(null); }} className="text-gray-400 hover:text-white"><X size={20} /></button>
           </div>
-          <MasterEditor products={[]} options={EMPTY_OPTIONS} categories={categories} onDone={done} />
+          <div className="px-4 pt-3">
+            <ImpexPartPicker picked={fromImpex} onPick={setFromImpex} />
+          </div>
+          <MasterEditor
+            key={fromImpex ? String(fromImpex.id) : 'blanco'}
+            products={[]}
+            options={EMPTY_OPTIONS}
+            categories={categories}
+            onDone={done}
+            linkImpexPartId={fromImpex ? String(fromImpex.id) : undefined}
+            initial={fromImpex ? {
+              name: fromImpex.name_es || fromImpex.name_en || fromImpex.part_no,
+              group_tag: tagFromName(fromImpex.name_es || fromImpex.name_en || fromImpex.part_no),
+              category_id: fromImpex.category_id ?? fromImpex.category?.id ?? null,
+              oem_code: fromImpex.part_no,
+              model_ids: (fromImpex.compatibility || []).map(c => c.moto_models.id),
+            } : undefined}
+          />
         </div>
       )}
 

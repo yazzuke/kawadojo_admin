@@ -8,6 +8,7 @@ import {
   type MasterOptions, type MasterProductRow,
 } from '../services/productMasterService';
 import { modelService } from '../services/modelService';
+import { impexService } from '../services/Impex';
 
 interface Initial {
   master_id?: string | null;
@@ -29,6 +30,7 @@ interface Props {
   initial?: Initial;
   submitLabel?: string;
   onDone: () => void;
+  linkImpexPartId?: string; // Pieza de Impex de la que salió la ficha: queda ligada al crearla
 }
 
 const formatCop = (n: number) => `$${n.toLocaleString('es-CO')}`;
@@ -79,7 +81,7 @@ const Section = ({ title, children }: { title: string; children: React.ReactNode
 // Arma la ficha maestra de un grupo: eliges el nombre, la descripción y las fotos buenas, y qué se aplica a los productos
 const MAX_PHOTO_MB = 15; // el servidor la guarda como WebP liviano
 
-export default function MasterEditor({ products: rawProducts, options, categories, initial, submitLabel, onDone }: Props) {
+export default function MasterEditor({ products: rawProducts, options, categories, initial, submitLabel, onDone, linkImpexPartId }: Props) {
   // Fotos subidas aquí: se ven sin recargar la página
   const [photoOverrides, setPhotoOverrides] = useState<Record<string, { image_count: number; image: string | null }>>({});
   const products = useMemo(() => rawProducts.map(p => ({ ...p, ...photoOverrides[p.id] })), [rawProducts, photoOverrides]);
@@ -220,6 +222,11 @@ export default function MasterEditor({ products: rawProducts, options, categorie
           product_ids: [],
           apply: {},
         });
+        // La pieza de Impex de la que salió: así al convertir la cotización salen productos con esta ficha
+        if (linkImpexPartId) {
+          try { await impexService.linkMasters([{ part_id: linkImpexPartId, master_id: res.master_id }]); }
+          catch { toast.error('La ficha se creó, pero no se pudo ligar a la pieza de Impex. Lígala desde Impex.'); }
+        }
         // Las fotos que escogiste antes de crearla
         if (pending.length) {
           try {

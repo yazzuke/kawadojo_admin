@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { AlertTriangle, ImageOff, Layers, Loader2, PackagePlus, X } from 'lucide-react';
 import { impexService, type BatchPreview } from '../services/Impex';
+import PriceAdjustBar from './PriceAdjustBar';
+import { ROI_GOOD, roi, roiTone, suggestedPrice, type RoundMode } from '../Utils/pricing';
 import { apiError } from '../services/productMasterService';
 
 interface Props {
@@ -42,6 +44,12 @@ export default function BatchPreviewModal({ quoteId, onClose, onConverted }: Pro
   const [converting, setConverting] = useState(false);
   // Valores reales que escribes (texto para poder dejarlos vacíos mientras editas)
   const [real, setReal] = useState<Record<CostKey, string>>({ purchase_total_cost: '', shipping_cost: '', customs_fees: '', additional_fees: '' });
+  // Precios: los que escribas o subas a la meta de ROI con el costo real
+  const [prices, setPrices] = useState<Record<number, number>>({});
+  const [targetRoi, setTargetRoi] = useState(ROI_GOOD);
+  const [roundMode, setRoundMode] = useState<RoundMode>('calculado');
+  const [syncMaster, setSyncMaster] = useState(true);
+  const [syncImpex, setSyncImpex] = useState(true);
 
   useEffect(() => {
     impexService.previewBatch(quoteId)
@@ -62,7 +70,10 @@ export default function BatchPreviewModal({ quoteId, onClose, onConverted }: Pro
     if (!preview) return;
     try {
       setConverting(true);
-      const res = await impexService.convertQuoteToBatch(quoteId, realCosts);
+      const res = await impexService.convertQuoteToBatch(quoteId, {
+        ...realCosts,
+        ...(changed ? { prices: products.map((_, i) => priceOf(i)), sync_master_prices: syncMaster, sync_impex_prices: syncImpex } : {}),
+      });
       toast.success(`Lote ${res.data.batch_number} creado con ${res.data.products_created} productos`);
       onConverted(res.data.batch_number);
     } catch (err) {
@@ -92,6 +103,21 @@ export default function BatchPreviewModal({ quoteId, onClose, onConverted }: Pro
   // Cuánto queda cada unidad puesta en Colombia (compra + su parte de envío, aduana y manejo)
   const landedFactor = realCosts.purchase_total_cost > 0 ? realTotal / realCosts.purchase_total_cost : 1;
   const totalDiff = preview ? realTotal - preview.costs.total_cost : 0;
+
+  const landed = (i: number) => (unitCosts[i] ?? 0) * landedFactor;
+  const priceOf = (i: number) => prices[i] ?? products[i].price;
+  const below = products.filter((_, i) => roi(landed(i), priceOf(i)) < targetRoi).length;
+  const changed = products.filter((p, i) => priceOf(i) !== p.price).length;
+  const increase = products.reduce((s, p, i) => s + priceOf(i) - p.price, 0);
+  // Sube solo las que no llegan a la meta; nunca baja un precio
+  const raiseBelow = () => setPrices(prev => {
+    const next = { ...prev };
+    products.forEach((p, i) => {
+      const target = suggestedPrice(landed(i), targetRoi, roundMode);
+      if (roi(landed(i), next[i] ?? p.price) < targetRoi && target > (next[i] ?? p.price)) next[i] = target;
+    });
+    return next;
+  });
 
   return (
     <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" onClick={onClose}>
@@ -139,6 +165,7 @@ export default function BatchPreviewModal({ quoteId, onClose, onConverted }: Pro
                     <th className="px-2 py-2">Viene de</th>
                     <th className="px-2 py-2">Categoría · motos</th>
                     <th className="px-2 py-2 text-right">Precio</th>
+                    <th className="px-2 py-2 text-right">ROI</th>
                     <th className="px-4 py-2 text-right">Costo · puesto aquí</th>
                   </tr>
                 </thead>
@@ -167,7 +194,30 @@ export default function BatchPreviewModal({ quoteId, onClose, onConverted }: Pro
                         {p.category_name || <span className="text-gray-600">—</span>}
                         <p className="text-[11px] text-gray-500">{p.models.map(m => m.name).join(', ') || '—'}</p>
                       </td>
-                      <td className="px-2 py-2 text-right font-mono text-gray-200">{formatCop(p.price)}</td>
+                      <td className="px-2 py-2 text-right">
+                        <input
+                          inputMode="numeric"
+                          value={formatCop(priceOf(i))}
+                          onChange={e => {
+                            const n = Number(e.target.value.replace(/[^0-9]/g, ''));
+                            setPrices(prev => ({ ...prev, [i]: Number.isFinite(n) ? n : 0 }));
+                          }}
+                          className={`w-24 bg-transparent border rounded px-2 py-1 text-right font-mono outline-none focus:border-kawa-green ${priceOf(i) !== p.price ? 'border-kawa-green/50 text-kawa-green' : 'border-gray-800 text-gray-200'}`}
+                        />
+                        {priceOf(i) !== p.price && <span className="block text-[10px] text-gray-600 line-through">{formatCop(p.price)}</span>}
+                      </td>
+                      <td className="px-2 py-2 text-right font-mono text-xs whitespace-nowrap">
+                        <span className={roiTone(roi(landed(i), priceOf(i)))}>{roi(landed(i), priceOf(i)).toFixed(0)}%</span>
+                        {roi(landed(i), priceOf(i)) < targetRoi && (
+                          <button
+                            onClick={() => setPrices(prev => ({ ...prev, [i]: suggestedPrice(landed(i), targetRoi, roundMode) }))}
+                            title={`Precio para ${targetRoi}% de ROI`}
+                            className="block ml-auto text-[10px] text-kawa-green hover:underline"
+                          >
+                            → {formatCop(suggestedPrice(landed(i), targetRoi, roundMode))}
+                          </button>
+                        )}
+                      </td>
                       <td className="px-4 py-2 text-right font-mono">
                         <span className="text-gray-300">{formatCop(unitCosts[i])}</span>
                         {unitCosts[i] !== p.cost && <span className="block text-[10px] text-gray-600 line-through">{formatCop(p.cost)}</span>}
@@ -179,6 +229,25 @@ export default function BatchPreviewModal({ quoteId, onClose, onConverted }: Pro
               </table>
             </div>
 
+            <div className="px-5 pt-3 border-t border-gray-800 space-y-2">
+              <PriceAdjustBar
+                targetRoi={targetRoi}
+                onTargetRoi={setTargetRoi}
+                roundMode={roundMode}
+                onRoundMode={setRoundMode}
+                below={below}
+                increase={increase}
+                changed={changed}
+                onRaiseBelow={raiseBelow}
+                onResetPrices={() => setPrices({})}
+              />
+              {changed > 0 && (
+                <div className="flex flex-wrap gap-x-5 gap-y-1 text-[11px] text-gray-400">
+                  <label className="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" checked={syncMaster} onChange={e => setSyncMaster(e.target.checked)} className="accent-[#62BE1B]" /> Poner el mismo precio a las otras unidades de esa ficha en stock</label>
+                  <label className="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" checked={syncImpex} onChange={e => setSyncImpex(e.target.checked)} className="accent-[#62BE1B]" /> Actualizar el precio de referencia en Impex (próximas cotizaciones)</label>
+                </div>
+              )}
+            </div>
             <div className="px-5 pt-4 border-t border-gray-800 space-y-2">
               <p className="text-xs text-gray-400">
                 Corrige con lo que de verdad pagaste. La compra se reparte entre las unidades, así que el costo de cada pieza queda con lo que cobró el banco.

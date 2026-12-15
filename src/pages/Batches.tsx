@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
-import { Plus, Package, DollarSign, Eye, Trash2, Edit2, Filter, ShoppingCart, Archive, Search } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Plus, Package, DollarSign, Eye, Trash2, Edit2, Filter, ShoppingCart, Archive, Search, TrendingUp } from 'lucide-react';
+import RepriceBatchModal from '../components/RepriceBatchModal';
 import { batchesService } from '../services/batchesService';
 import type { Batch, BatchSummary } from '../types/batch';
 import { BATCH_STATUSES } from '../types/batch';
@@ -19,6 +20,9 @@ export default function BatchesPage({ onOpenBatch }: BatchesPageProps = {}) {
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState('');
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
+  // Lote que se está repreciando (subir precios con el costo real)
+  const [repricing, setRepricing] = useState<string | null>(null);
+  const closeReprice = useCallback(() => setRepricing(null), []);
 
   useEffect(() => {
     loadBatches();
@@ -517,6 +521,13 @@ export default function BatchesPage({ onOpenBatch }: BatchesPageProps = {}) {
                         <Eye size={18} />
                       </button>
                       <button
+                        onClick={() => setRepricing(batch.id)}
+                        className="text-kawa-green hover:text-kawa-green-light"
+                        title="Repreciar con el costo real"
+                      >
+                        <TrendingUp size={18} />
+                      </button>
+                      <button
                         onClick={() => handleEdit(batch)}
                         className="text-yellow-400 hover:text-yellow-300"
                         title="Editar"
@@ -568,6 +579,10 @@ export default function BatchesPage({ onOpenBatch }: BatchesPageProps = {}) {
           </div>
         )}
       </div>
+
+      {repricing && (
+        <RepriceBatchModal batchId={repricing} onClose={closeReprice} onSaved={() => { setRepricing(null); handleModalSuccess(); }} />
+      )}
 
       {/* Create/Edit Batch Modal */}
       {isModalOpen && (

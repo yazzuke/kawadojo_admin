@@ -76,7 +76,7 @@ export const impexService = {
     return response.data.data;
   },
   // costs: lo que de verdad cobraron; si no se manda, se usan los valores de la cotización
-  convertQuoteToBatch: async (id: string, costs?: Partial<Omit<BatchPreview['costs'], 'total_cost'>>): Promise<{ success: boolean; data: { batch_number: string; products_created: number } }> => {
+  convertQuoteToBatch: async (id: string, costs?: Partial<Omit<BatchPreview['costs'], 'total_cost'>> & { prices?: number[]; sync_master_prices?: boolean; sync_impex_prices?: boolean }): Promise<{ success: boolean; data: { batch_number: string; products_created: number } }> => {
     const response = await api.post(`/quotes/${id}/convert`, costs ?? {}, { timeout: 90_000 });
     return response.data;
   },

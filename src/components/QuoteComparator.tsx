@@ -361,6 +361,7 @@ export default function QuoteComparator({ drafts, setDrafts, parts, rates, usdJp
                                 <button onClick={() => setQty(d.id, partId, line.quantity - 1)} className="bg-gray-800 w-6 h-6 rounded text-white text-xs">−</button>
                                 <span className="text-white w-5 text-center font-bold text-xs">{line.quantity}</span>
                                 <button onClick={() => setQty(d.id, partId, line.quantity + 1)} className="bg-gray-800 w-6 h-6 rounded text-white text-xs">+</button>
+                                <button onClick={() => setQty(d.id, partId, 0)} title="Quitar de la lista" className="ml-1 w-6 h-6 rounded text-gray-500 hover:text-red-400 hover:bg-red-500/10 flex items-center justify-center"><Trash2 size={13} /></button>
                               </div>
                             </div>
                             <div className="flex items-center gap-3 text-[11px] text-gray-500">

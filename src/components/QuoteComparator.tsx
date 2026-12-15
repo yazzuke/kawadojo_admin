@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Copy, Plus, Trash2, Trophy, Save, Search } from 'lucide-react';
+import { ChevronDown, ChevronUp, Copy, Plus, Trash2, Trophy, Save, Search } from 'lucide-react';
 import { impexService } from '../services/Impex';
 import type { SavedImpexPart } from '../types/impex';
 import {
@@ -108,6 +108,17 @@ export default function QuoteComparator({ drafts, setDrafts, parts, rates, usdJp
         ? d.items.filter(i => i.partId !== partId)
         : d.items.map(i => (i.partId === partId ? { ...i, quantity } : i)),
     }));
+
+  // Sube o baja una pieza en la lista (dir -1 = arriba, 1 = abajo)
+  const movePart = (id: string, partId: string, dir: -1 | 1) =>
+    update(id, d => {
+      const i = d.items.findIndex(it => it.partId === partId);
+      const j = i + dir;
+      if (i < 0 || j < 0 || j >= d.items.length) return d;
+      const items = [...d.items];
+      [items[i], items[j]] = [items[j], items[i]];
+      return { ...d, items };
+    });
 
   const addPart = (id: string, partId: string) =>
     update(id, d => ({
@@ -330,7 +341,7 @@ export default function QuoteComparator({ drafts, setDrafts, parts, rates, usdJp
 
                     <div className="divide-y divide-gray-800 border border-gray-800 rounded-lg">
                       {r.lines.length === 0 && <p className="text-xs text-gray-500 p-3">Sin piezas todavía</p>}
-                      {r.lines.map(line => {
+                      {r.lines.map((line, idx) => {
                         const partId = String(line.part.id);
                         return (
                           <div key={partId} className="p-2.5 space-y-1.5">
@@ -342,6 +353,10 @@ export default function QuoteComparator({ drafts, setDrafts, parts, rates, usdJp
                                   <span className="shrink-0 font-mono text-[11px] text-kawa-green/80 bg-kawa-green/10 border border-kawa-green/20 rounded px-1.5 py-px">{partsById.get(partId)?.part_no}</span>
                                 )}
                               </span>
+                              <div className="flex flex-col shrink-0 -my-1">
+                                <button onClick={() => movePart(d.id, partId, -1)} disabled={idx === 0} title="Subir" className="text-gray-500 hover:text-white disabled:opacity-20 disabled:hover:text-gray-500"><ChevronUp size={14} /></button>
+                                <button onClick={() => movePart(d.id, partId, 1)} disabled={idx === r.lines.length - 1} title="Bajar" className="text-gray-500 hover:text-white disabled:opacity-20 disabled:hover:text-gray-500"><ChevronDown size={14} /></button>
+                              </div>
                               <div className="flex items-center gap-1 shrink-0">
                                 <button onClick={() => setQty(d.id, partId, line.quantity - 1)} className="bg-gray-800 w-6 h-6 rounded text-white text-xs">−</button>
                                 <span className="text-white w-5 text-center font-bold text-xs">{line.quantity}</span>

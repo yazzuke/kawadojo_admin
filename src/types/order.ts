@@ -78,6 +78,8 @@ export interface Order {
   total: number;
   total_cost: number;
   profit: number;
+  // Envío que salió en el checkout según la dirección (ver SHIPPING_METHODS)
+  shipping_method?: string | null;
   
   // Tracking
   tracking_number: string | null;
@@ -251,6 +253,13 @@ export const PAYMENT_METHODS = [
   { value: 'online', label: 'En Línea' },
   { value: 'mercadopago', label: 'MercadoPago' },
 ] as const;
+
+// Igual que SHIPPING_OPTIONS en la tienda (kawadojo/src/constants/shipping.ts)
+export const SHIPPING_METHODS: Record<string, { label: string; note: string }> = {
+  'local-free': { label: 'Domicilio gratis', note: 'Fontibón y Engativá' },
+  'bogota-delivery': { label: 'Domicilio en Bogotá', note: 'Resto de Bogotá y alrededores' },
+  'national-interrapidisimo': { label: 'Envío nacional por Interrapidísimo', note: 'El cliente le paga el envío a Interrapidísimo cuando le llega' },
+};
 
 export const PAYMENT_STATUSES = [
   { value: 'pending', label: 'Pendiente', color: 'bg-yellow-500' },

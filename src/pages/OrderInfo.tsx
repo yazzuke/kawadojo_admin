@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { orderService } from '../services/orderService';
 import type { Order, OrderStatus, OrderItem } from '../types/order';
-import { ORDER_STATUSES, PAYMENT_METHODS, PAYMENT_STATUSES } from '../types/order';
+import { ORDER_STATUSES, PAYMENT_METHODS, PAYMENT_STATUSES, SHIPPING_METHODS } from '../types/order';
 import EditItemPriceModal from '../components/EditItemPriceModal';
 import ChangeProductModal from '../components/ChangeProductModal';
 
@@ -395,6 +395,20 @@ Los productos vuelven a quedar disponibles en la tienda. Esto no se puede deshac
                   <Edit size={18} />
                 </button>
               )}
+            </div>
+            {/* Cómo se lo mandamos: lo que le salió al cliente en el checkout */}
+            <div className="mb-4 flex items-start gap-3 rounded-lg border border-kawa-green/30 bg-kawa-green/10 px-4 py-3">
+              <Truck className="text-kawa-green mt-0.5 shrink-0" size={18} />
+              <div>
+                <p className="text-white font-semibold">
+                  {order.shipping_method
+                    ? SHIPPING_METHODS[order.shipping_method]?.label ?? order.shipping_method
+                    : 'Sin tipo de envío (pedido creado a mano o antiguo)'}
+                </p>
+                {order.shipping_method && SHIPPING_METHODS[order.shipping_method] && (
+                  <p className="text-sm text-gray-400">{SHIPPING_METHODS[order.shipping_method].note}</p>
+                )}
+              </div>
             </div>
             {order.address ? (
               <div className="space-y-2">

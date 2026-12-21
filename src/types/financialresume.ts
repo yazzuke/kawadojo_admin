@@ -42,6 +42,8 @@ export interface OrderListItem {
   total: number;
   total_cost: number;
   profit: number;
+  /** Ventas sin domicilio y sin lo que se quedó MercadoPago (backend: orderSales) */
+  sales?: number;
   shipping_cost: number;
   discount: number;
   payment_method: string | null;

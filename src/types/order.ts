@@ -257,7 +257,8 @@ export const PAYMENT_METHODS = [
 // Igual que SHIPPING_OPTIONS en la tienda (kawadojo/src/constants/shipping.ts)
 export const SHIPPING_METHODS: Record<string, { label: string; note: string }> = {
   'local-free': { label: 'Domicilio gratis', note: 'Fontibón y Engativá' },
-  'bogota-delivery': { label: 'Domicilio en Bogotá', note: 'Resto de Bogotá y alrededores' },
+  'bogota-delivery': { label: 'Domicilio en Bogotá', note: 'Toda Bogotá menos Fontibón y Engativá ($16.000)' },
+  'sabana-uber': { label: 'Domicilio por Uber', note: 'Municipio pegado a Bogotá: cotízale el Uber por WhatsApp; lo paga aparte' },
   'national-interrapidisimo': { label: 'Envío nacional por Interrapidísimo', note: 'El cliente le paga el envío a Interrapidísimo cuando le llega' },
 };
 

@@ -501,7 +501,7 @@ function OverviewTab({
 
               {/* MP Fees */}
               <OutflowCategory
-                label="Comisiones MercadoPago"
+                label="Comisiones MercadoPago (ya descontadas de las ventas)"
                 total={summary.outflows.mp_fees.total}
                 color="text-orange-400"
                 formatCurrency={formatCurrency}
@@ -666,9 +666,9 @@ function OverviewTab({
                 Deducciones
               </p>
               <div className="flex justify-between text-sm">
-                <span className="text-gray-400">Comisiones MP:</span>
-                <span className="text-red-400">
-                  -{formatCurrency(summary.profitability.mp_fees)}
+                <span className="text-gray-400">Comisiones MP (ya descontadas de las ventas):</span>
+                <span className="text-gray-500">
+                  {formatCurrency(summary.profitability.mp_fees)}
                 </span>
               </div>
               <div className="flex justify-between text-sm">
@@ -1475,7 +1475,7 @@ function MonthCard({
                 <p>Gastos: {formatCurrency(month.outflows.expenses)}</p>
               )}
               {month.outflows.mp_fees > 0 && (
-                <p>MP Fee: {formatCurrency(month.outflows.mp_fees)}</p>
+                <p>MP (ya descontado de ventas): {formatCurrency(month.outflows.mp_fees)}</p>
               )}
               {month.outflows.interests > 0 && (
                 <p>Intereses: {formatCurrency(month.outflows.interests)}</p>
@@ -1562,7 +1562,8 @@ function OrdersTab({
     return matchesStatus && matchesSearch;
   });
 
-  const totalRevenue = filteredOrders.reduce((sum, o) => sum + o.total, 0);
+  // Sin domicilio ni lo que se quedó MercadoPago (sales viene del backend)
+  const totalRevenue = filteredOrders.reduce((sum, o) => sum + (o.sales ?? o.total), 0);
   const totalProfit = filteredOrders.reduce((sum, o) => sum + o.profit, 0);
 
   return (

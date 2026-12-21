@@ -259,7 +259,7 @@ export const SHIPPING_METHODS: Record<string, { label: string; note: string }> =
   'local-free': { label: 'Domicilio gratis', note: 'Fontibón y Engativá' },
   'bogota-delivery': { label: 'Domicilio por Uber (Bogotá)', note: 'Resto de Bogotá, pedido de menos de $350.000: cotízale el Uber por WhatsApp; lo paga aparte' },
   'bogota-own': { label: 'Domicilio nuestro (Bogotá)', note: 'Resto de Bogotá, pedido desde $350.000: lo llevamos nosotros después de las 4 pm ($20.000). Puede ser contra entrega' },
-  'store-pickup': { label: 'Recoge en la ubicación', note: 'El cliente pasa por la pieza a Hayuelos; avísale por WhatsApp cuando esté lista' },
+  'store-pickup': { label: 'Recoge en la ubicación', note: 'El cliente pasa por la pieza a Fontibón; avísale por WhatsApp cuando esté lista' },
   'sabana-uber': { label: 'Domicilio por Uber', note: 'Municipio pegado a Bogotá: cotízale el Uber por WhatsApp; lo paga aparte. Si quiere contra entrega, la tienda lo manda por Interrapidísimo' },
   'national-interrapidisimo': { label: 'Envío nacional por Interrapidísimo', note: 'El cliente le paga el envío a Interrapidísimo cuando le llega' },
 };

@@ -75,6 +75,7 @@ export interface Order {
   subtotal: number;
   shipping_cost: number;
   discount: number;
+  payment_fee?: number; // Recargo de MercadoPago que paga el cliente (ya incluido en total)
   total: number;
   total_cost: number;
   profit: number;
@@ -269,7 +270,7 @@ export const PAYMENT_STATUSES = [
   { value: 'paid', label: 'Pagado', color: 'bg-green-500' },
   { value: 'failed', label: 'Fallido', color: 'bg-red-500' },
   { value: 'refunded', label: 'Reembolsado', color: 'bg-gray-500' },
-  { value: 'approved', label: 'Pagado (MercadoPago)', color: 'bg-green-500' },
+  { value: 'approved', label: 'Pagado', color: 'bg-green-500' },
   { value: 'rejected', label: 'Rechazado', color: 'bg-red-500' },
   { value: 'in_process', label: 'En revisión', color: 'bg-yellow-500' },
   { value: 'cancelled', label: 'Cancelado', color: 'bg-gray-500' },

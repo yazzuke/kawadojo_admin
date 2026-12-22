@@ -5,13 +5,17 @@ interface Props {
   url: string;
   orderNumber: string;
   total: number;
+  fee?: number; // Recargo de MercadoPago incluido en el total
   customerName?: string | null;
   phone?: string | null;
 }
 
 // Link de MercadoPago listo para mandárselo al cliente
-export default function PaymentLinkBox({ url, orderNumber, total, customerName, phone }: Props) {
-  const message = `Hola${customerName ? ` ${customerName.split(' ')[0]}` : ''}, este es el link para pagar tu pedido ${orderNumber} de Kawadojo por $${total.toLocaleString('es-CO')}:\n${url}`;
+export default function PaymentLinkBox({ url, orderNumber, total, fee = 0, customerName, phone }: Props) {
+  const breakdown = fee > 0
+    ? `Pedido: $${(total - fee).toLocaleString('es-CO')}\nCosto MercadoPago: $${fee.toLocaleString('es-CO')}\n`
+    : '';
+  const message = `Hola${customerName ? ` ${customerName.split(' ')[0]}` : ''}, este es el link para pagar tu pedido ${orderNumber} de Kawadojo:\n${breakdown}Total: $${total.toLocaleString('es-CO')}\n${url}`;
   const digits = (phone || '').replace(/\D/g, '');
   const wa = digits.length === 10 ? `57${digits}` : digits;
 

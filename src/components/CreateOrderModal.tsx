@@ -4,6 +4,7 @@ import { toast } from 'react-hot-toast';
 import { X, Search, Plus, Trash2, Boxes } from 'lucide-react';
 import { kitService, type Kit } from '../services/kitService';
 import PaymentLinkBox from './PaymentLinkBox';
+import { mercadoPagoFee, type MpFeeConfig } from '../Utils/mercadoPagoFee';
 
 interface CreateOrderModalProps {
   isOpen: boolean;
@@ -36,8 +37,8 @@ export default function CreateOrderModal({ isOpen, onClose, user, onSuccess }: C
   const [addingKit, setAddingKit] = useState(false);
   // Cobro por link de MercadoPago
   const [chargeFee, setChargeFee] = useState(true);
-  const [mpFee, setMpFee] = useState<{ rate: number; fixed: number } | null>(null);
-  const [created, setCreated] = useState<{ order_number: string; total: number; payment_url: string | null } | null>(null);
+  const [mpFee, setMpFee] = useState<MpFeeConfig | null>(null);
+  const [created, setCreated] = useState<{ order_number: string; total: number; payment_fee: number; payment_url: string | null } | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -170,10 +171,7 @@ export default function CreateOrderModal({ isOpen, onClose, user, onSuccess }: C
 
   const subtotal = selectedItems.reduce((sum, i) => sum + (i.negotiated_price * i.quantity), 0);
   const base = subtotal + Number(shippingCost);
-  // Mismo cálculo del servidor: que después de lo que descuenta MercadoPago llegue completo
-  const fee = byLink && chargeFee && mpFee && base > 0
-    ? Math.ceil((base + mpFee.fixed) / (1 - mpFee.rate) / 1000) * 1000 - base
-    : 0;
+  const fee = byLink && chargeFee ? mercadoPagoFee(base, mpFee) : 0;
   const total = base + fee;
 
   if (created) {
@@ -189,7 +187,7 @@ export default function CreateOrderModal({ isOpen, onClose, user, onSuccess }: C
           </div>
           {created.payment_url ? (
             <>
-              <PaymentLinkBox url={created.payment_url} orderNumber={created.order_number} total={created.total} customerName={user.name} phone={user.phone} />
+              <PaymentLinkBox url={created.payment_url} orderNumber={created.order_number} total={created.total} fee={created.payment_fee} customerName={user.name} phone={user.phone} />
               <p className="text-xs text-gray-500">Cuando pague, la orden pasa sola a "Pagada". Las piezas quedan reservadas; si no paga, cancela la orden para que vuelvan a stock.</p>
             </>
           ) : (
@@ -373,6 +371,14 @@ export default function CreateOrderModal({ isOpen, onClose, user, onSuccess }: C
                   className="w-full bg-[#1e1e1e] border border-gray-700 text-gray-300 rounded px-3 py-2 text-sm"
                 />
               </div>
+
+              {byLink && (
+                <div className="space-y-1 text-sm text-gray-400 px-3">
+                  <div className="flex justify-between"><span>Subtotal</span><span className="text-white">${subtotal.toLocaleString('es-CO')}</span></div>
+                  <div className="flex justify-between"><span>Envío</span><span className="text-white">${Number(shippingCost).toLocaleString('es-CO')}</span></div>
+                  <div className="flex justify-between"><span>Costo MercadoPago</span><span className="text-white">{fee > 0 ? `$${fee.toLocaleString('es-CO')}` : 'Lo asumes tú'}</span></div>
+                </div>
+              )}
 
               <div className="bg-black/50 p-3 rounded-lg flex justify-between items-center border border-gray-800 mt-2">
                 <span className="text-gray-300 font-bold">TOTAL VENTA</span>

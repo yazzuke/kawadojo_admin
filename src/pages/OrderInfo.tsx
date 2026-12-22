@@ -22,6 +22,7 @@ import EditItemPriceModal from '../components/EditItemPriceModal';
 import ChangeProductModal from '../components/ChangeProductModal';
 import PaymentLinkBox from '../components/PaymentLinkBox';
 import api from '../services/api';
+import { mercadoPagoFee, type MpFeeConfig } from '../Utils/mercadoPagoFee';
 import { apiError } from '../services/productMasterService';
 import { toast } from 'react-hot-toast';
 
@@ -39,6 +40,13 @@ export default function OrderInfoPage() {
   // Link de MercadoPago para mandárselo al cliente
   const [paymentUrl, setPaymentUrl] = useState<string | null>(null);
   const [mpBusy, setMpBusy] = useState(false);
+  const [chargeFee, setChargeFee] = useState(true);
+  const [mpFee, setMpFee] = useState<MpFeeConfig | null>(null);
+  useEffect(() => {
+    api.get('/orders/payment-options')
+      .then(res => setMpFee({ rate: res.data.mercadopago_fee_rate, fixed: res.data.mercadopago_fee_fixed }))
+      .catch(() => setMpFee(null));
+  }, []);
 
   const createPaymentLink = async () => {
     try {
@@ -49,6 +57,37 @@ export default function OrderInfoPage() {
       toast.error(apiError(err, 'No se pudo generar el link'));
     } finally {
       setMpBusy(false);
+    }
+  };
+
+  // La orden se anotó con otro método pero la va a pagar con link
+  const switchToLink = async () => {
+    if (!order) return;
+    const recorded = order.payments?.some(p => p.status === 'approved' || p.paid_at);
+    if (recorded && !confirm('Esta orden está anotada como pagada. Si sigues, se borra ese pago y queda esperando el pago por MercadoPago. ¿El cliente todavía NO te ha pagado?')) return;
+    try {
+      setMpBusy(true);
+      const res = await api.post(`/orders/${id}/mercadopago/switch`, { charge_mp_fee: chargeFee });
+      setPaymentUrl(res.data.data.payment_url);
+      if (!res.data.data.payment_url) toast.error('La orden quedó por MercadoPago, pero no salió el link. Dale "Generar link de pago".');
+      loadOrder();
+    } catch (err) {
+      toast.error(apiError(err, 'No se pudo pasar a MercadoPago'));
+    } finally {
+      setMpBusy(false);
+    }
+  };
+
+  const removeItem = async (item: OrderItem) => {
+    if (!confirm(`¿Quitar "${item.product_name}" de la orden? Vuelve a stock y se recalcula el total.`)) return;
+    try {
+      await api.delete(`/orders/${id}/items/${item.id}`);
+      if (paymentUrl) toast('El link anterior ya no sirve: genera uno nuevo', { icon: '🔗' });
+      setPaymentUrl(null);
+      toast.success('Producto quitado');
+      loadOrder();
+    } catch (err) {
+      toast.error(apiError(err, 'No se pudo quitar el producto'));
     }
   };
 
@@ -510,6 +549,15 @@ Los productos vuelven a quedar disponibles en la tienda. Esto no se puede deshac
                     >
                       <Edit size={18} />
                     </button>
+                    {(order.items?.length ?? 0) > 1 && ['pending', 'awaiting_payment', 'paid', 'preparing'].includes(order.status) && (
+                      <button
+                        onClick={() => removeItem(item)}
+                        className="p-2 text-gray-400 hover:text-red-500 transition-colors"
+                        title="Quitar de la orden"
+                      >
+                        <Trash2 size={18} />
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}
@@ -583,6 +631,12 @@ Los productos vuelven a quedar disponibles en la tienda. Esto no se puede deshac
                   <span>{order.discount > 0 ? `-${formatCurrency(order.discount)}` : formatCurrency(0)}</span>
                 )}
               </div>
+              {!!order.payment_fee && (
+                <div className="flex justify-between text-gray-300">
+                  <span>Costo MercadoPago:</span>
+                  <span>{formatCurrency(order.payment_fee)}</span>
+                </div>
+              )}
 
               <div className="flex justify-between text-xl font-bold text-white pt-2 border-t border-gray-700">
                 <span>Total:</span>
@@ -689,6 +743,30 @@ Los productos vuelven a quedar disponibles en la tienda. Esto no se puede deshac
             )}
           </div>
 
+          {/* Cobrar por link una orden creada con otro método */}
+          {!order.payments?.some((p) => p.payment_method === 'mercadopago') && ['pending', 'awaiting_payment', 'paid'].includes(order.status) && (
+            <div className="space-y-2">
+              <button onClick={switchToLink} disabled={mpBusy} className="w-full flex items-center justify-center gap-2 border border-kawa-green/50 text-kawa-green px-4 py-3 rounded-lg hover:bg-kawa-green/10 disabled:opacity-50">
+                <CreditCard size={18} /> Cobrar con link de MercadoPago
+              </button>
+              <label className="flex items-center gap-2 text-xs text-gray-400 cursor-pointer">
+                <input type="checkbox" checked={chargeFee} onChange={e => setChargeFee(e.target.checked)} className="accent-[#62BE1B]" />
+                El cliente paga el recargo de MercadoPago
+              </label>
+              {mpFee && (() => {
+                const base = order.subtotal + order.shipping_cost - order.discount;
+                const fee = chargeFee ? mercadoPagoFee(base, mpFee) : 0;
+                return (
+                  <div className="bg-kawa-gray border border-gray-800 rounded-lg p-3 text-sm space-y-1">
+                    <div className="flex justify-between text-gray-400"><span>Pedido</span><span className="text-white">{formatCurrency(base)}</span></div>
+                    <div className="flex justify-between text-gray-400"><span>Costo MercadoPago</span><span className="text-white">{fee > 0 ? formatCurrency(fee) : 'Lo asumes tú'}</span></div>
+                    <div className="flex justify-between font-bold text-white border-t border-gray-800 pt-1"><span>Total con link</span><span className="text-kawa-green">{formatCurrency(base + fee)}</span></div>
+                  </div>
+                );
+              })()}
+            </div>
+          )}
+
           {/* Payment Info */}
           {payment && (
             <div className="bg-kawa-gray p-6 rounded-lg border border-gray-800">
@@ -717,7 +795,7 @@ Los productos vuelven a quedar disponibles en la tienda. Esto no se puede deshac
                 {payment.payment_method === 'mercadopago' && payment.status !== 'approved' && ['pending', 'awaiting_payment'].includes(order.status) && (
                   <div className="space-y-2">
                     {paymentUrl ? (
-                      <PaymentLinkBox url={paymentUrl} orderNumber={order.order_number} total={order.total} customerName={order.user?.name} phone={order.user?.phone} />
+                      <PaymentLinkBox url={paymentUrl} orderNumber={order.order_number} total={order.total} fee={order.payment_fee ?? 0} customerName={order.user?.name} phone={order.user?.phone} />
                     ) : (
                       <button onClick={createPaymentLink} disabled={mpBusy} className="w-full bg-kawa-green text-black font-bold px-4 py-2 rounded-lg hover:bg-kawa-green-light disabled:opacity-50">
                         Generar link de pago

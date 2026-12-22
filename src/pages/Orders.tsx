@@ -282,7 +282,7 @@ export default function OrdersPage() {
           {/* Status Distribution */}
           <div className="bg-kawa-gray p-6 rounded-lg shadow-sm border border-gray-800">
             <h3 className="text-white font-semibold mb-4">Órdenes por Estado</h3>
-            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4">
+            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-4">
               {ORDER_STATUSES.map((status) => (
                 <div key={status.value} className="text-center">
                   <div className={`${status.color} text-white rounded-lg p-3 mb-2`}>

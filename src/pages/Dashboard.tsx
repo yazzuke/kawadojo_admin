@@ -40,7 +40,7 @@ import { ORDER_STATUSES } from '../types/order';
 // Páginas que salen en accesos rápidos mientras todavía no hay historial
 const DEFAULT_SHORTCUTS = ['/orders', '/products', '/solicitudes', '/batches', '/impex', '/financial'];
 const ON_THE_WAY = ['ordered', 'in_mailbox', 'in_transit', 'customs'];
-const AWAITING_PAYMENT = ['pending', 'payment_pending', 'awaiting_payment'];
+const AWAITING_PAYMENT = ['pending', 'awaiting_payment'];
 
 // Las unidades de un mismo repuesto se llaman igual salvo el código del lote al final ("... 076-03")
 const groupKey = (name: string) => name.replace(/\s+\d{3}(-\d{1,3})?\s*$/, '').trim().toLowerCase();
@@ -306,7 +306,7 @@ export default function Dashboard() {
               <div className="sm:col-span-2 xl:col-span-3 p-3"><Failed what="las órdenes" /></div>
             ) : (
               <>
-                <Todo icon={PackageCheck} label="Pagadas, falta enviarlas" count={countStatus(['paid', 'processing', 'preparing'])} to="/orders?status=paid" tone="bg-kawa-green/15 text-kawa-green" />
+                <Todo icon={PackageCheck} label="Pagadas, falta enviarlas" count={countStatus(['paid', 'preparing'])} to="/orders?status=paid" tone="bg-kawa-green/15 text-kawa-green" />
                 <Todo icon={Wallet} label="Esperando el pago" count={countStatus(AWAITING_PAYMENT)} to="/orders?status=pending" tone="bg-yellow-500/15 text-yellow-300" />
                 <Todo icon={Truck} label="Enviadas, falta marcar entregadas" count={countStatus(['shipped'])} to="/orders?status=shipped" tone="bg-purple-500/15 text-purple-300" />
               </>
@@ -322,7 +322,7 @@ export default function Dashboard() {
           </div>
         )}
         {Array.isArray(orders) &&
-          countStatus(['paid', 'processing', 'preparing', 'shipped', ...AWAITING_PAYMENT]) === 0 && (
+          countStatus(['paid', 'preparing', 'shipped', ...AWAITING_PAYMENT]) === 0 && (
             <p className="mt-3 text-sm text-kawa-green inline-flex items-center gap-1.5">
               <CheckCircle2 size={16} /> Todas las órdenes están al día.
             </p>

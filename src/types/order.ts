@@ -110,12 +110,13 @@ export interface Order {
 
 export type OrderStatus = 
   | 'pending'
-  | 'payment_pending'
+  | 'awaiting_payment'
   | 'paid'
-  | 'processing'
+  | 'preparing'
   | 'shipped'
   | 'delivered'
-  | 'cancelled';
+  | 'cancelled'
+  | 'refunded';
 
 export type PaymentMethod = 
   | 'transfer'
@@ -238,14 +239,16 @@ export interface UpdateAddressData {
   phone?: string;
 }
 
+// Los mismos que acepta el backend (OrderService.updateStatus): si pones otro, lo rechaza
 export const ORDER_STATUSES = [
   { value: 'pending', label: 'Pendiente', color: 'bg-gray-500' },
-  { value: 'payment_pending', label: 'Pago Pendiente', color: 'bg-yellow-500' },
+  { value: 'awaiting_payment', label: 'Esperando pago', color: 'bg-yellow-500' },
   { value: 'paid', label: 'Pagado', color: 'bg-green-500' },
-  { value: 'processing', label: 'Procesando', color: 'bg-blue-500' },
+  { value: 'preparing', label: 'Preparando', color: 'bg-blue-500' },
   { value: 'shipped', label: 'Enviado', color: 'bg-purple-500' },
   { value: 'delivered', label: 'Entregado', color: 'bg-teal-500' },
   { value: 'cancelled', label: 'Cancelado', color: 'bg-red-500' },
+  { value: 'refunded', label: 'Reembolsado', color: 'bg-gray-500' },
 ] as const;
 
 export const PAYMENT_METHODS = [

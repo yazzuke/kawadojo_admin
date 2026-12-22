@@ -3,6 +3,7 @@ import api from '../services/api';
 import { toast } from 'react-hot-toast';
 import { X, Search, Plus, Trash2, Boxes } from 'lucide-react';
 import { kitService, type Kit } from '../services/kitService';
+import PaymentLinkBox from './PaymentLinkBox';
 
 interface CreateOrderModalProps {
   isOpen: boolean;
@@ -33,6 +34,17 @@ export default function CreateOrderModal({ isOpen, onClose, user, onSuccess }: C
   const [adminNotes, setAdminNotes] = useState('Venta cerrada por WhatsApp');
   const [kits, setKits] = useState<Kit[]>([]);
   const [addingKit, setAddingKit] = useState(false);
+  // Cobro por link de MercadoPago
+  const [chargeFee, setChargeFee] = useState(true);
+  const [mpFee, setMpFee] = useState<{ rate: number; fixed: number } | null>(null);
+  const [created, setCreated] = useState<{ order_number: string; total: number; payment_url: string | null } | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    api.get('/orders/payment-options')
+      .then(res => setMpFee(res.data.mercadopago ? { rate: res.data.mercadopago_fee_rate, fixed: res.data.mercadopago_fee_fixed } : null))
+      .catch(() => setMpFee(null));
+  }, [isOpen]);
 
   // Kits que se pueden armar con el inventario de hoy
   useEffect(() => {
@@ -118,6 +130,13 @@ export default function CreateOrderModal({ isOpen, onClose, user, onSuccess }: C
     setSelectedItems(items => items.filter(i => i.product_id !== id));
   };
 
+  const byLink = status === 'mercadopago';
+
+  const close = () => {
+    setCreated(null);
+    onClose();
+  };
+
   const handleSubmit = async () => {
     if (selectedItems.length === 0) {
       toast.error('Agrega al menos un producto');
@@ -125,17 +144,23 @@ export default function CreateOrderModal({ isOpen, onClose, user, onSuccess }: C
     }
     setLoading(true);
     try {
-      await api.post('/orders/manual', {
+      const res = await api.post('/orders/manual', {
         user_id: user.id,
         items: selectedItems,
         shipping_cost: Number(shippingCost),
-        status,
-        payment_method: paymentMethod,
+        status: byLink ? 'awaiting_payment' : status,
+        payment_method: byLink ? 'mercadopago' : paymentMethod,
+        charge_mp_fee: chargeFee,
         admin_notes: adminNotes
       });
       toast.success('Orden creada exitosamente');
+      // La próxima orden empieza en blanco
+      setSelectedItems([]);
+      setShippingCost(0);
+      setAdminNotes('Venta cerrada por WhatsApp');
       onSuccess();
-      onClose();
+      if (byLink) setCreated(res.data.data);
+      else onClose();
     } catch (error: any) {
       toast.error(error.response?.data?.message || 'Error al crear la orden');
     } finally {
@@ -144,7 +169,36 @@ export default function CreateOrderModal({ isOpen, onClose, user, onSuccess }: C
   };
 
   const subtotal = selectedItems.reduce((sum, i) => sum + (i.negotiated_price * i.quantity), 0);
-  const total = subtotal + Number(shippingCost);
+  const base = subtotal + Number(shippingCost);
+  // Mismo cálculo del servidor: que después de lo que descuenta MercadoPago llegue completo
+  const fee = byLink && chargeFee && mpFee && base > 0
+    ? Math.ceil((base + mpFee.fixed) / (1 - mpFee.rate) / 1000) * 1000 - base
+    : 0;
+  const total = base + fee;
+
+  if (created) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+        <div className="bg-kawa-gray border border-gray-800 rounded-xl w-full max-w-lg p-6 space-y-4">
+          <div className="flex items-start justify-between">
+            <div>
+              <h2 className="text-xl font-bold text-white">{created.order_number} creada</h2>
+              <p className="text-sm text-gray-400">{user.name} · <span className="text-kawa-green font-mono">${created.total.toLocaleString('es-CO')}</span></p>
+            </div>
+            <button onClick={close} className="text-gray-400 hover:text-white"><X size={22} /></button>
+          </div>
+          {created.payment_url ? (
+            <>
+              <PaymentLinkBox url={created.payment_url} orderNumber={created.order_number} total={created.total} customerName={user.name} phone={user.phone} />
+              <p className="text-xs text-gray-500">Cuando pague, la orden pasa sola a "Pagada". Las piezas quedan reservadas; si no paga, cancela la orden para que vuelvan a stock.</p>
+            </>
+          ) : (
+            <p className="text-sm text-yellow-300">La orden quedó creada, pero MercadoPago no devolvió el link. Ábrela en Órdenes y dale "Generar link de pago".</p>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
@@ -281,6 +335,7 @@ export default function CreateOrderModal({ isOpen, onClose, user, onSuccess }: C
                   >
                     <option value="paid">Pagada (Cerrada)</option>
                     <option value="pending">Pendiente (Reservada)</option>
+                    {mpFee && <option value="mercadopago">Cobrar con link de MercadoPago</option>}
                   </select>
                 </div>
               </div>
@@ -297,6 +352,16 @@ export default function CreateOrderModal({ isOpen, onClose, user, onSuccess }: C
                     <option value="cash">Efectivo</option>
                   </select>
                 </div>
+              )}
+
+              {byLink && (
+                <label className="flex items-start gap-2 text-sm text-gray-300 cursor-pointer">
+                  <input type="checkbox" checked={chargeFee} onChange={e => setChargeFee(e.target.checked)} className="mt-1 accent-[#62BE1B]" />
+                  <span>
+                    El cliente paga el recargo de MercadoPago{fee > 0 && <span className="text-kawa-green font-mono"> +${fee.toLocaleString('es-CO')}</span>}
+                    <span className="block text-xs text-gray-500">El link acepta tarjetas de crédito, débito y prepago.</span>
+                  </span>
+                </label>
               )}
 
               <div>
@@ -319,7 +384,7 @@ export default function CreateOrderModal({ isOpen, onClose, user, onSuccess }: C
                 disabled={loading || selectedItems.length === 0}
                 className="w-full py-3 bg-kawa-green text-black font-bold rounded-lg hover:bg-green-500 transition-colors disabled:opacity-50 mt-2"
               >
-                {loading ? 'Procesando...' : 'Confirmar Venta Manual'}
+                {loading ? 'Procesando...' : byLink ? 'Crear orden y generar link' : 'Confirmar Venta Manual'}
               </button>
             </div>
           </div>

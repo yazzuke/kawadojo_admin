@@ -20,6 +20,10 @@ import type { Order, OrderStatus, OrderItem } from '../types/order';
 import { ORDER_STATUSES, PAYMENT_METHODS, PAYMENT_STATUSES, SHIPPING_METHODS } from '../types/order';
 import EditItemPriceModal from '../components/EditItemPriceModal';
 import ChangeProductModal from '../components/ChangeProductModal';
+import PaymentLinkBox from '../components/PaymentLinkBox';
+import api from '../services/api';
+import { apiError } from '../services/productMasterService';
+import { toast } from 'react-hot-toast';
 
 export default function OrderInfoPage() {
   const { id } = useParams<{ id: string }>();
@@ -32,6 +36,36 @@ export default function OrderInfoPage() {
   const [statusComment, setStatusComment] = useState('');
   const [trackingNumber, setTrackingNumber] = useState('');
   const [adminNote, setAdminNote] = useState('');
+  // Link de MercadoPago para mandárselo al cliente
+  const [paymentUrl, setPaymentUrl] = useState<string | null>(null);
+  const [mpBusy, setMpBusy] = useState(false);
+
+  const createPaymentLink = async () => {
+    try {
+      setMpBusy(true);
+      const res = await api.post(`/orders/${id}/mercadopago`);
+      setPaymentUrl(res.data.data.payment_url);
+    } catch (err) {
+      toast.error(apiError(err, 'No se pudo generar el link'));
+    } finally {
+      setMpBusy(false);
+    }
+  };
+
+  const checkPayment = async () => {
+    try {
+      setMpBusy(true);
+      const res = await api.post(`/orders/${id}/mercadopago/sync`);
+      const paid = res.data.data?.payments?.some((p: { status: string }) => p.status === 'approved');
+      if (paid) toast.success('¡Ya pagó!');
+      else toast('Todavía no aparece pagada', { icon: '⏳' });
+      loadOrder();
+    } catch (err) {
+      toast.error(apiError(err, 'No se pudo revisar el pago'));
+    } finally {
+      setMpBusy(false);
+    }
+  };
   
   // Payment verification states
   const [isVerifyingTransfer, setIsVerifyingTransfer] = useState(false);
@@ -679,6 +713,21 @@ Los productos vuelven a quedar disponibles en la tienda. Esto no se puede deshac
                   <p className="text-gray-400 text-sm">Monto</p>
                   <p className="text-white font-bold text-lg">{formatCurrency(payment.amount)}</p>
                 </div>
+
+                {payment.payment_method === 'mercadopago' && payment.status !== 'approved' && ['pending', 'awaiting_payment'].includes(order.status) && (
+                  <div className="space-y-2">
+                    {paymentUrl ? (
+                      <PaymentLinkBox url={paymentUrl} orderNumber={order.order_number} total={order.total} customerName={order.user?.name} phone={order.user?.phone} />
+                    ) : (
+                      <button onClick={createPaymentLink} disabled={mpBusy} className="w-full bg-kawa-green text-black font-bold px-4 py-2 rounded-lg hover:bg-kawa-green-light disabled:opacity-50">
+                        Generar link de pago
+                      </button>
+                    )}
+                    <button onClick={checkPayment} disabled={mpBusy} className="w-full border border-gray-700 text-gray-300 hover:text-white px-4 py-2 rounded-lg text-sm disabled:opacity-50">
+                      Revisar si ya pagó
+                    </button>
+                  </div>
+                )}
 
                 {/* Verify Transfer */}
                 {payment.payment_method === 'transfer' && payment.status === 'pending' && !isVerifyingTransfer && (

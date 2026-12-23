@@ -6,6 +6,8 @@ export interface Product {
   cost: number | null;
   in_stock: boolean;
   is_incoming: boolean;
+  oem_code?: string | null;
+  master?: { id: string; name: string; oem_code: string | null } | null; // Ficha
   product_images: Array<{
     id: string;
     url: string;

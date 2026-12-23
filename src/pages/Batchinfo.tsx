@@ -13,6 +13,22 @@ import ProductModal from '../components/ProductModal';
 const isSold = (item: BatchItem) => !item.damaged && !item.product.in_stock && !item.product.is_incoming;
 const isAvailable = (item: BatchItem) => !item.damaged && (item.product.in_stock || item.product.is_incoming);
 
+// Código OEM de la unidad o, si no tiene, el de su ficha. Clic para copiarlo
+function OemCode({ product }: { product: BatchItem['product'] }) {
+  const code = product.oem_code || product.master?.oem_code;
+  if (!code) return <span className="text-xs text-gray-500">Sin código OEM</span>;
+  return (
+    <button
+      type="button"
+      onClick={() => navigator.clipboard.writeText(code).then(() => toast.success(`Código ${code} copiado`)).catch(() => toast.error('No se pudo copiar'))}
+      className="font-mono text-xs text-kawa-green bg-kawa-green/10 border border-kawa-green/30 hover:bg-kawa-green/20 rounded px-2 py-0.5"
+      title="Copiar código OEM"
+    >
+      {code}
+    </button>
+  );
+}
+
 interface BatchInfoPageProps {
   batchId: string;
   onBack?: () => void;
@@ -567,9 +583,10 @@ export default function BatchInfoPage({ batchId, onBack, onDeleted }: BatchInfoP
                       </a>
                     )}
                   </div>
-                  <p className="text-sm text-gray-400 mt-1">
-                    Cantidad: {item.quantity} unidades
-                  </p>
+                  <div className="flex flex-wrap items-center gap-2 mt-1 text-sm text-gray-400">
+                    <OemCode product={item.product} />
+                    <span>Cantidad: {item.quantity} {item.quantity === 1 ? 'unidad' : 'unidades'}</span>
+                  </div>
                   {item.damaged?.notes && (
                     <p className="text-xs text-orange-300/80 mt-1">Nota: {item.damaged.notes}</p>
                   )}

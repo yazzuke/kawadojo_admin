@@ -77,6 +77,9 @@ export const productService = {
     if (data.category_id) formData.append('category_id', data.category_id);
     if (data.group_tag !== undefined) formData.append('group_tag', data.group_tag);
     if (data.oem_code !== undefined) formData.append('oem_code', data.oem_code);
+    if (data.full_description !== undefined) formData.append('full_description', data.full_description);
+    if (data.master_id) formData.append('master_id', data.master_id);
+    if (data.use_master_photos) formData.append('use_master_photos', 'true');
     
     if (data.compatible_models) {
       data.compatible_models.forEach((modelId) => {

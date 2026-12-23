@@ -4,6 +4,7 @@ import { productService } from '../services/productService';
 import { categoryService } from '../services/categoryService';
 import { modelService } from '../services/modelService';
 import type { Product, Category, CompatibleModel, CreateProductData } from '../types/product';
+import MasterSwitcher from './MasterSwitcher';
 import { composeName, productMasterService, type ProductMaster } from '../services/productMasterService';
 
 interface ProductModalProps {
@@ -50,10 +51,14 @@ export default function ProductModal({ product, initialData, onClose, onSuccess 
   const [copyMasterPhotos, setCopyMasterPhotos] = useState(true);
   const masterPhoto = master?.products.find(p => p.id === master.photo_product_id) ?? null;
 
+  // Al editar, la lista también sirve para pasar la unidad a otra ficha
+  const [loadingMasters, setLoadingMasters] = useState(true);
   useEffect(() => {
-    if (product) return;
-    productMasterService.list().then(setMasters).catch(() => setMasters([]));
-  }, [product]);
+    productMasterService.list().then(setMasters).catch(() => setMasters([])).finally(() => setLoadingMasters(false));
+  }, []);
+  const [useNewPhotos, setUseNewPhotos] = useState(true);
+  const currentMaster = product ? masters.find(m => m.id === product.master_id) ?? null : null;
+  const newPhotoCount = master ? masterPhoto?.image_count || master.image_urls?.length || 0 : 0;
 
   const nameFromMaster = (m: ProductMaster, condition: string, suffix: string) =>
     composeName(m.name, { prefix: null, suffix: suffix.trim() || null, condition });
@@ -72,6 +77,45 @@ export default function ProductModal({ product, initialData, onClose, onSuccess 
       group_tag: m.group_tag || f.group_tag,
       oem_code: m.oem_code || f.oem_code,
       compatible_models: m.options.models.length ? m.options.models.map(x => x.id) : f.compatible_models,
+    }));
+  };
+
+  // Editar: pasar esta unidad a otra ficha. Llena el formulario; nada cambia hasta Guardar
+  const switchMaster = (m: ProductMaster) => {
+    if (!product) return;
+    // El lote y la unidad ("081-01") se conservan
+    const suffix = currentMaster?.products.find(p => p.id === product.id)?.suffix
+      ?? product.name.match(/\s(0\d{2}[a-z]?(?:-\d+[a-z]*)?)$/i)?.[1] ?? '';
+    const name = nameFromMaster(m, formData.condition, suffix);
+    setMaster(m);
+    setLotSuffix(suffix);
+    setUseNewPhotos(formData.condition === 'nuevo'); // La foto de un usado es de esa pieza
+    setFormData(f => ({
+      ...f,
+      name,
+      slug: generateSlug(name),
+      description: m.description || '',
+      category_id: m.category?.id || f.category_id,
+      group_tag: m.group_tag || '',
+      oem_code: m.oem_code || '',
+      compatible_models: m.options.models.length ? m.options.models.map(x => x.id) : f.compatible_models,
+    }));
+  };
+
+  const undoSwitch = () => {
+    if (!product) return;
+    setMaster(null);
+    setLotSuffix('');
+    setFormData(f => ({
+      ...f,
+      name: product.name,
+      slug: product.slug,
+      price: product.price.toString(),
+      description: product.description,
+      category_id: product.category_id,
+      group_tag: product.group_tag || '',
+      oem_code: product.oem_code || '',
+      compatible_models: product.compatible_models.map((x) => x.id),
     }));
   };
 
@@ -237,7 +281,7 @@ export default function ProductModal({ product, initialData, onClose, onSuccess 
         source: formData.source,
         category_id: formData.category_id,
         group_tag: formData.group_tag,
-        oem_code: formData.oem_code || undefined,
+        oem_code: product ? formData.oem_code : formData.oem_code || undefined,
         compatible_models: formData.compatible_models,
         images: images,
         deleted_images: deletedImageIds.length > 0 ? deletedImageIds : undefined,
@@ -245,6 +289,11 @@ export default function ProductModal({ product, initialData, onClose, onSuccess 
           master_id: master.id,
           full_description: master.full_description || undefined,
           copy_master_photos: copyMasterPhotos && images.length === 0,
+        }),
+        ...(product && master && {
+          master_id: master.id,
+          full_description: master.full_description || '',
+          ...(useNewPhotos && newPhotoCount > 0 && { use_master_photos: true, deleted_images: undefined }),
         }),
       };
 
@@ -286,6 +335,27 @@ export default function ProductModal({ product, initialData, onClose, onSuccess 
             <div className="p-3 bg-red-500/10 border border-red-500/50 rounded-lg text-red-400 text-sm">
               {error}
             </div>
+          )}
+
+          {/* Editar: a qué ficha pertenece y pasarla a otra */}
+          {product && (
+            <MasterSwitcher
+              masters={masters}
+              loading={loadingMasters}
+              current={currentMaster}
+              chosen={master}
+              productId={product.id}
+              condition={formData.condition}
+              price={Number(formData.price) || 0}
+              suffix={lotSuffix}
+              photoCount={newPhotoCount}
+              usePhotos={useNewPhotos}
+              onChoose={switchMaster}
+              onUndo={undoSwitch}
+              onSuffix={(v) => { setLotSuffix(v); refreshMasterName(formData.condition, v); }}
+              onPrice={(p) => setFormData(f => ({ ...f, price: String(p) }))}
+              onUsePhotos={setUseNewPhotos}
+            />
           )}
 
           {/* Desde una ficha: llena todo y usa sus fotos */}

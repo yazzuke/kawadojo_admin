@@ -92,8 +92,9 @@ export interface CreateProductData {
   images: File[];
   deleted_images?: string[];
   full_description?: string;
-  master_id?: string | null;      // Ficha de la pieza (solo al crear)
-  copy_master_photos?: boolean;   // Sin fotos propias: usar las de la ficha
+  master_id?: string | null;      // Ficha de la pieza
+  copy_master_photos?: boolean;   // Al crear, sin fotos propias: usar las de la ficha
+  use_master_photos?: boolean;    // Al editar: cambiar sus fotos por las de la ficha
 }
 
 export interface ResalePricingItem {

@@ -34,6 +34,7 @@ export interface BatchItem {
   product_id: string;
   quantity: number;
   unit_cost: number;
+  sort_order?: number | null; // Orden puesto a mano
   created_at: string;
   product: Product;
   // Llegó dañado: la pérdida registrada por esta unidad
@@ -78,7 +79,14 @@ export interface BatchMetrics {
   roi: number;
 }
 
+// Cotización de Impex de la que salió el lote
+export interface BatchQuote {
+  quote_number: string;
+  lines: Array<{ part_no: string; name: string | null; quantity: number }>;
+}
+
 export interface BatchWithMetrics extends Batch {
+  quote?: BatchQuote | null;
   metrics: BatchMetrics;
   summary?: {
     total_items: number;

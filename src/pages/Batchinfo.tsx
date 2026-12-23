@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { ArrowLeft, Edit2, Trash2, Package, Copy, AlertTriangle, Undo2, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, Edit2, Trash2, Package, Copy, AlertTriangle, Undo2, X, Search, ChevronDown, ChevronRight, ChevronUp, Layers } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { batchesService } from '../services/batchesService';
 import { productService } from '../services/productService';
@@ -8,14 +8,15 @@ import type { Product } from '../types/product';
 import { BATCH_STATUSES } from '../types/batch';
 import BatchModal from '../components/BatchModal';
 import ProductModal from '../components/ProductModal';
+import BatchQuoteCheck from '../components/BatchQuoteCheck';
+import { codeKey, codeOf, groupByCode, matches, sortItems, unitsOf, type BatchSort, type CodeGroup } from '../Utils/batchView';
 
 // Vendido = ya no está en la tienda y no llegó dañado; disponible = en tienda o en camino
 const isSold = (item: BatchItem) => !item.damaged && !item.product.in_stock && !item.product.is_incoming;
 const isAvailable = (item: BatchItem) => !item.damaged && (item.product.in_stock || item.product.is_incoming);
 
 // Código OEM de la unidad o, si no tiene, el de su ficha. Clic para copiarlo
-function OemCode({ product }: { product: BatchItem['product'] }) {
-  const code = product.oem_code || product.master?.oem_code;
+function OemCode({ code }: { code: string | null }) {
   if (!code) return <span className="text-xs text-gray-500">Sin código OEM</span>;
   return (
     <button
@@ -28,6 +29,19 @@ function OemCode({ product }: { product: BatchItem['product'] }) {
     </button>
   );
 }
+
+// Subir o bajar una pieza en la lista
+function MoveButtons({ first, last, onMove }: { first: boolean; last: boolean; onMove: (dir: -1 | 1) => void }) {
+  const cls = 'p-0.5 text-gray-400 hover:text-white disabled:opacity-20 disabled:hover:text-gray-400';
+  return (
+    <div className="flex flex-col shrink-0">
+      <button type="button" onClick={() => onMove(-1)} disabled={first} title="Subir" className={cls}><ChevronUp size={18} /></button>
+      <button type="button" onClick={() => onMove(1)} disabled={last} title="Bajar" className={cls}><ChevronDown size={18} /></button>
+    </div>
+  );
+}
+
+const GROUP_KEY = 'kawa-lote-agrupado';
 
 interface BatchInfoPageProps {
   batchId: string;
@@ -43,6 +57,11 @@ export default function BatchInfoPage({ batchId, onBack, onDeleted }: BatchInfoP
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [stockFilter, setStockFilter] = useState<'all' | 'sold' | 'available' | 'damaged'>('all');
+  const [search, setSearch] = useState('');
+  const [sort, setSort] = useState<BatchSort>('order');
+  const [grouped, setGrouped] = useState(() => localStorage.getItem(GROUP_KEY) !== 'no');
+  const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
+  const orderQueue = useRef<Promise<void>>(Promise.resolve());
   // Unidad que se está marcando como dañada
   const [damageItem, setDamageItem] = useState<BatchItem | null>(null);
   const [damageAmount, setDamageAmount] = useState('');
@@ -146,7 +165,7 @@ export default function BatchInfoPage({ batchId, onBack, onDeleted }: BatchInfoP
     return BATCH_STATUSES.find(s => s.value === status) || BATCH_STATUSES[0];
   };
 
-  const getFilteredItems = () => {
+  const itemsByStatus = () => {
     if (!batch?.items) return [];
     
     switch (stockFilter) {
@@ -158,6 +177,64 @@ export default function BatchInfoPage({ batchId, onBack, onDeleted }: BatchInfoP
         return batch.items.filter(item => item.damaged);
       default:
         return batch.items;
+    }
+  };
+
+  // Lo que se ve: estado + búsqueda + orden (y junto por código si está agrupado)
+  const getFilteredItems = () => {
+    const list = sortItems(itemsByStatus().filter(item => matches(item, search)), sort);
+    return grouped ? groupByCode(list).flatMap(g => g.items) : list;
+  };
+
+  const toggleGrouped = () => {
+    localStorage.setItem(GROUP_KEY, grouped ? 'no' : 'si');
+    setGrouped(!grouped);
+  };
+
+  const toggleGroup = (key: string) => setOpenGroups(prev => {
+    const next = new Set(prev);
+    if (!next.delete(key)) next.add(key);
+    return next;
+  });
+
+  // Solo se mueve viendo la lista completa en su orden; si no, no se sabría dónde queda
+  const canMove = sort === 'order' && stockFilter === 'all' && !search.trim();
+  const customOrder = !!batch?.items.some(item => item.sort_order != null);
+
+  const saveOrder = (items: BatchItem[]) => {
+    if (!batch) return;
+    const id = batch.id;
+    setBatch({ ...batch, items: items.map((item, i) => ({ ...item, sort_order: i })) });
+    // En fila: así el último clic siempre es el que queda guardado
+    orderQueue.current = orderQueue.current
+      .then(() => batchesService.setItemsOrder(id, items.map(item => item.id)))
+      .catch((err: unknown) => {
+        const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+        toast.error(msg || 'No se pudo guardar el orden');
+        return loadBatch();
+      });
+  };
+
+  const moveItem = (index: number, dir: -1 | 1) => {
+    const items = [...getFilteredItems()];
+    [items[index], items[index + dir]] = [items[index + dir], items[index]];
+    saveOrder(items);
+  };
+
+  const moveGroup = (groups: CodeGroup[], index: number, dir: -1 | 1) => {
+    const next = [...groups];
+    [next[index], next[index + dir]] = [next[index + dir], next[index]];
+    saveOrder(next.flatMap(g => g.items));
+  };
+
+  const resetOrder = async () => {
+    if (!batch) return;
+    try {
+      await orderQueue.current;
+      await batchesService.setItemsOrder(batch.id, []);
+      await loadBatch();
+    } catch {
+      toast.error('No se pudo restablecer el orden');
     }
   };
 
@@ -241,6 +318,140 @@ export default function BatchInfoPage({ batchId, onBack, onDeleted }: BatchInfoP
   }
 
   const statusInfo = getStatusInfo(batch.status);
+  const visibleItems = getFilteredItems();
+  const groups = grouped ? groupByCode(visibleItems) : [];
+  // Cuántas se pidieron de ese código; solo tiene sentido viendo el lote completo
+  const orderedOf = (g: CodeGroup) => {
+    if (!batch.quote || stockFilter !== 'all' || search.trim()) return null;
+    return batch.quote.lines.filter(l => codeKey(l.part_no) === g.key).reduce((sum, l) => sum + l.quantity, 0);
+  };
+
+  const renderItem = (item: BatchItem, move?: React.ReactNode) => (
+    <div key={item.id} className="flex flex-col gap-3 p-4 bg-kawa-black rounded-lg border border-gray-800 hover:border-gray-700 transition-colors">
+      <div className="flex items-center gap-4">
+        {move}
+        {item.product.product_images[0] && (
+          <img
+            src={item.product.product_images[0].url}
+            alt={item.product.name}
+            className="w-20 h-20 object-cover rounded"
+          />
+        )}
+        <div className="flex-1">
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 group">
+              <p className="font-medium text-white">{item.product.name}</p>
+              <button
+                onClick={() => handleCopyNameAndPrice(item)}
+                className="text-gray-400 hover:text-kawa-green transition-all"
+                title="Copiar nombre y precio"
+              >
+                <Copy size={14} />
+              </button>
+            </div>
+            {item.damaged ? (
+              <span
+                className="px-2 py-1 text-xs font-semibold rounded bg-orange-950 text-orange-300 border border-orange-600 inline-flex items-center gap-1"
+                title={item.damaged.notes || undefined}
+              >
+                <AlertTriangle size={12} /> Dañado · pérdida {formatCurrency(item.damaged.amount)}
+              </span>
+            ) : (
+            <span className={`px-2 py-1 text-xs font-semibold rounded ${
+              item.product.is_incoming
+                ? 'bg-orange-900 bg-opacity-50 text-orange-400 border border-orange-700'
+                : item.product.in_stock
+                ? 'bg-green-900 bg-opacity-50 text-green-400 border border-green-700'
+                : 'bg-red-900 bg-opacity-50 text-red-400 border border-red-700'
+            }`}>
+              {item.product.is_incoming ? 'En Camino' : (item.product.in_stock ? 'Disponible' : 'Vendido')}
+            </span>
+            )}
+            {!item.damaged && !item.product.is_incoming && !item.product.in_stock && item.product.order_items && item.product.order_items.length > 0 && (
+              <a
+                href={`/orders/${item.product.order_items[0].order.id}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-2 py-1 text-xs font-semibold rounded bg-blue-900 bg-opacity-50 text-blue-400 border border-blue-700 hover:bg-blue-800 transition-colors flex items-center gap-1 cursor-pointer"
+                title="Ver Orden"
+              >
+                {item.product.order_items[0].order.order_number}
+                <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" /></svg>
+              </a>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2 mt-1 text-sm text-gray-400">
+            <OemCode code={codeOf(item)} />
+            <span>Cantidad: {item.quantity} {item.quantity === 1 ? 'unidad' : 'unidades'}</span>
+          </div>
+          {item.damaged?.notes && (
+            <p className="text-xs text-orange-300/80 mt-1">Nota: {item.damaged.notes}</p>
+          )}
+        </div>
+        <div className="text-right space-y-2">
+          <div>
+            <p className="text-sm text-gray-400">Subtotal Costo</p>
+            <p className="font-bold text-white text-lg">
+              {formatCurrency(item.quantity * item.unit_cost)}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => handleProductEdit(item.product_id)}
+            className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium bg-yellow-600 hover:bg-yellow-700 text-white rounded-lg transition-colors"
+          >
+            <Edit2 size={14} />
+            Editar
+          </button>
+          {item.damaged ? (
+            <button
+              type="button"
+              onClick={() => undoDamage(item)}
+              className="flex items-center gap-1 ml-auto text-xs text-gray-400 hover:text-white"
+              title="Borra la pérdida y lo vuelve a poner disponible"
+            >
+              <Undo2 size={12} /> No estaba dañado
+            </button>
+          ) : isAvailable(item) && (
+            <button
+              type="button"
+              onClick={() => openDamage(item)}
+              className="flex items-center gap-1 ml-auto text-xs text-orange-400 hover:text-orange-300"
+              title="Llegó dañado: sale de la tienda y su costo queda como pérdida"
+            >
+              <AlertTriangle size={12} /> Llegó dañado
+            </button>
+          )}
+        </div>
+      </div>
+      
+      {/* Product Metrics */}
+      {item.metrics && (
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-3 pt-3 border-t border-gray-800">
+          <div>
+            <p className="text-xs text-gray-500">Costo Unit.</p>
+            <p className="text-sm font-medium text-gray-300">{formatCurrency(item.metrics.cost_price)}</p>
+          </div>
+          <div>
+            <p className="text-xs text-gray-500">Precio Venta</p>
+            <p className="text-sm font-medium text-white">{formatCurrency(item.metrics.selling_price)}</p>
+          </div>
+          <div>
+            <p className="text-xs text-gray-500">Ganancia/Unidad</p>
+            <p className={`text-sm font-medium ${item.metrics.profit_per_unit < 0 ? 'text-red-400' : 'text-green-400'}`}>{formatCurrency(item.metrics.profit_per_unit)}</p>
+          </div>
+          <div>
+            <p className="text-xs text-gray-500">Ganancia Total</p>
+            <p className={`text-sm font-bold ${item.metrics.potential_profit < 0 ? 'text-red-400' : 'text-kawa-green'}`}>{formatCurrency(item.metrics.potential_profit)}</p>
+          </div>
+          <div>
+            <p className="text-xs text-gray-500">Margen</p>
+            <p className={`text-sm font-bold ${item.metrics.margin_percentage < 0 ? 'text-red-400' : 'text-yellow-400'}`}>{item.metrics.margin_percentage.toFixed(1)}%</p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <div className="space-y-6">
@@ -455,10 +666,10 @@ export default function BatchInfoPage({ batchId, onBack, onDeleted }: BatchInfoP
 
       {/* Products */}
       <div className="bg-kawa-gray p-6 rounded-lg border border-gray-800">
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div className="flex flex-wrap items-center gap-4">
             <h3 className="text-xl font-semibold text-white">Productos en el Lote</h3>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <button
                 onClick={() => handleBulkUpdate({ is_incoming: true, in_stock: false })}
                 className="px-3 py-1.5 text-xs bg-orange-600/20 text-orange-500 border border-orange-600/50 hover:bg-orange-600 hover:text-white rounded transition-colors flex items-center gap-1"
@@ -524,137 +735,95 @@ export default function BatchInfoPage({ batchId, onBack, onDeleted }: BatchInfoP
             )}
           </div>
         </div>
+
+        <div className="flex flex-wrap items-center gap-2 mb-3">
+          <div className="relative flex-1 min-w-52">
+            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Buscar por nombre o código"
+              className="w-full pl-9 pr-3 py-2 text-sm bg-kawa-black border border-gray-700 rounded-lg text-white focus:outline-none focus:border-kawa-green"
+            />
+          </div>
+          <select
+            value={sort}
+            onChange={(e) => setSort(e.target.value as BatchSort)}
+            aria-label="Ordenar"
+            className="px-3 py-2 text-sm bg-kawa-black border border-gray-700 rounded-lg text-white focus:outline-none focus:border-kawa-green"
+          >
+            <option value="order">{customOrder ? 'Mi orden' : batch.quote ? 'Orden de Impex' : 'Orden de creación'}</option>
+            <option value="code">Por código</option>
+            <option value="name">Por nombre</option>
+          </select>
+          <button
+            type="button"
+            onClick={toggleGrouped}
+            aria-pressed={grouped}
+            className={`flex items-center gap-2 px-3 py-2 text-sm rounded-lg border transition-colors ${grouped ? 'bg-kawa-green text-black border-kawa-green font-semibold' : 'text-gray-300 border-gray-700 hover:text-white'}`}
+          >
+            <Layers size={15} /> Agrupar por código
+          </button>
+          {customOrder && sort === 'order' && (
+            <button type="button" onClick={resetOrder} className="flex items-center gap-1 px-2 py-2 text-xs text-gray-400 hover:text-white">
+              <Undo2 size={13} /> {batch.quote ? 'Volver al orden de Impex' : 'Quitar mi orden'}
+            </button>
+          )}
+        </div>
+        {!canMove && (
+          <p className="text-xs text-gray-500 mb-3">Para subir y bajar piezas, deja el filtro en Todos, sin búsqueda y con el primer orden de la lista.</p>
+        )}
+        {batch.quote && <div className="mb-3"><BatchQuoteCheck quote={batch.quote} items={batch.items} /></div>}
+
         <div className="space-y-3">
-          {getFilteredItems().length === 0 ? (
+          {visibleItems.length === 0 ? (
             <div className="text-center py-8 text-gray-400">
-              No hay productos {stockFilter === 'sold' ? 'vendidos' : stockFilter === 'available' ? 'disponibles' : stockFilter === 'damaged' ? 'dañados' : ''} en este lote
+              {search.trim() ? 'Nada coincide con la búsqueda entre los productos' : 'No hay productos'} {stockFilter === 'sold' ? 'vendidos' : stockFilter === 'available' ? 'disponibles' : stockFilter === 'damaged' ? 'dañados' : ''} en este lote
             </div>
           ) : (
-            getFilteredItems().map((item) => (
-            <div key={item.id} className="flex flex-col gap-3 p-4 bg-kawa-black rounded-lg border border-gray-800 hover:border-gray-700 transition-colors">
-              <div className="flex items-center gap-4">
-                {item.product.product_images[0] && (
-                  <img
-                    src={item.product.product_images[0].url}
-                    alt={item.product.name}
-                    className="w-20 h-20 object-cover rounded"
-                  />
-                )}
-                <div className="flex-1">
-                  <div className="flex items-center gap-3">
-                    <div className="flex items-center gap-2 group">
-                      <p className="font-medium text-white">{item.product.name}</p>
-                      <button
-                        onClick={() => handleCopyNameAndPrice(item)}
-                        className="text-gray-400 hover:text-kawa-green transition-all"
-                        title="Copiar nombre y precio"
-                      >
-                        <Copy size={14} />
-                      </button>
+            grouped ? groups.map((g, i) => {
+              const open = openGroups.has(g.key);
+              const ordered = orderedOf(g);
+              const units = unitsOf(g.items);
+              const prices = [...new Set(g.items.map(item => item.product.price))].sort((a, b) => a - b);
+              const available = unitsOf(g.items.filter(isAvailable));
+              const image = g.items.find(item => item.product.product_images[0])?.product.product_images[0];
+              return (
+                <div key={g.key} className="rounded-lg border border-gray-800 bg-kawa-black">
+                  <div className="flex items-center gap-3 p-3">
+                    {canMove && <MoveButtons first={i === 0} last={i === groups.length - 1} onMove={(dir) => moveGroup(groups, i, dir)} />}
+                    {image && <img src={image.url} alt="" className="w-14 h-14 object-cover rounded shrink-0" />}
+                    <div className="flex-1 min-w-0">
+                      <p className="font-medium text-white">{g.name}</p>
+                      <div className="flex flex-wrap items-center gap-2 mt-1 text-sm text-gray-400">
+                        <OemCode code={g.code} />
+                        <span className="text-white font-semibold">{units} {units === 1 ? 'unidad' : 'unidades'}</span>
+                        {ordered !== null && (
+                          <span className={ordered === units ? 'text-gray-500' : 'text-yellow-400'}>
+                            {ordered === units ? 'igual que en Impex' : `en Impex: ${ordered}`}
+                          </span>
+                        )}
+                        <span>· {available} {available === 1 ? 'disponible' : 'disponibles'}</span>
+                      </div>
                     </div>
-                    {item.damaged ? (
-                      <span
-                        className="px-2 py-1 text-xs font-semibold rounded bg-orange-950 text-orange-300 border border-orange-600 inline-flex items-center gap-1"
-                        title={item.damaged.notes || undefined}
-                      >
-                        <AlertTriangle size={12} /> Dañado · pérdida {formatCurrency(item.damaged.amount)}
-                      </span>
-                    ) : (
-                    <span className={`px-2 py-1 text-xs font-semibold rounded ${
-                      item.product.is_incoming
-                        ? 'bg-orange-900 bg-opacity-50 text-orange-400 border border-orange-700'
-                        : item.product.in_stock
-                        ? 'bg-green-900 bg-opacity-50 text-green-400 border border-green-700'
-                        : 'bg-red-900 bg-opacity-50 text-red-400 border border-red-700'
-                    }`}>
-                      {item.product.is_incoming ? 'En Camino' : (item.product.in_stock ? 'Disponible' : 'Vendido')}
-                    </span>
-                    )}
-                    {!item.damaged && !item.product.is_incoming && !item.product.in_stock && item.product.order_items && item.product.order_items.length > 0 && (
-                      <a
-                        href={`/orders/${item.product.order_items[0].order.id}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="px-2 py-1 text-xs font-semibold rounded bg-blue-900 bg-opacity-50 text-blue-400 border border-blue-700 hover:bg-blue-800 transition-colors flex items-center gap-1 cursor-pointer"
-                        title="Ver Orden"
-                      >
-                        {item.product.order_items[0].order.order_number}
-                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" /></svg>
-                      </a>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2 mt-1 text-sm text-gray-400">
-                    <OemCode product={item.product} />
-                    <span>Cantidad: {item.quantity} {item.quantity === 1 ? 'unidad' : 'unidades'}</span>
-                  </div>
-                  {item.damaged?.notes && (
-                    <p className="text-xs text-orange-300/80 mt-1">Nota: {item.damaged.notes}</p>
-                  )}
-                </div>
-                <div className="text-right space-y-2">
-                  <div>
-                    <p className="text-sm text-gray-400">Subtotal Costo</p>
-                    <p className="font-bold text-white text-lg">
-                      {formatCurrency(item.quantity * item.unit_cost)}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleProductEdit(item.product_id)}
-                    className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium bg-yellow-600 hover:bg-yellow-700 text-white rounded-lg transition-colors"
-                  >
-                    <Edit2 size={14} />
-                    Editar
-                  </button>
-                  {item.damaged ? (
+                    <div className="text-right shrink-0">
+                      <p className="text-xs text-gray-500">Precio</p>
+                      <p className="text-white font-medium">{prices.length === 1 ? formatCurrency(prices[0]) : `${formatCurrency(prices[0])} a ${formatCurrency(prices[prices.length - 1])}`}</p>
+                    </div>
                     <button
                       type="button"
-                      onClick={() => undoDamage(item)}
-                      className="flex items-center gap-1 ml-auto text-xs text-gray-400 hover:text-white"
-                      title="Borra la pérdida y lo vuelve a poner disponible"
+                      onClick={() => toggleGroup(g.key)}
+                      className="shrink-0 inline-flex items-center gap-1 px-3 py-2 text-sm text-gray-300 border border-gray-700 rounded-lg hover:text-white hover:border-gray-500"
                     >
-                      <Undo2 size={12} /> No estaba dañado
+                      {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />} {open ? 'Ocultar' : 'Ver'}
                     </button>
-                  ) : isAvailable(item) && (
-                    <button
-                      type="button"
-                      onClick={() => openDamage(item)}
-                      className="flex items-center gap-1 ml-auto text-xs text-orange-400 hover:text-orange-300"
-                      title="Llegó dañado: sale de la tienda y su costo queda como pérdida"
-                    >
-                      <AlertTriangle size={12} /> Llegó dañado
-                    </button>
-                  )}
+                  </div>
+                  {open && <div className="space-y-3 p-3 pt-0">{g.items.map(item => renderItem(item))}</div>}
                 </div>
-              </div>
-              
-              {/* Product Metrics */}
-              {item.metrics && (
-                <div className="grid grid-cols-2 md:grid-cols-5 gap-3 pt-3 border-t border-gray-800">
-                  <div>
-                    <p className="text-xs text-gray-500">Costo Unit.</p>
-                    <p className="text-sm font-medium text-gray-300">{formatCurrency(item.metrics.cost_price)}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-gray-500">Precio Venta</p>
-                    <p className="text-sm font-medium text-white">{formatCurrency(item.metrics.selling_price)}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-gray-500">Ganancia/Unidad</p>
-                    <p className={`text-sm font-medium ${item.metrics.profit_per_unit < 0 ? 'text-red-400' : 'text-green-400'}`}>{formatCurrency(item.metrics.profit_per_unit)}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-gray-500">Ganancia Total</p>
-                    <p className={`text-sm font-bold ${item.metrics.potential_profit < 0 ? 'text-red-400' : 'text-kawa-green'}`}>{formatCurrency(item.metrics.potential_profit)}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-gray-500">Margen</p>
-                    <p className={`text-sm font-bold ${item.metrics.margin_percentage < 0 ? 'text-red-400' : 'text-yellow-400'}`}>{item.metrics.margin_percentage.toFixed(1)}%</p>
-                  </div>
-                </div>
-              )}
-            </div>
-          ))
+              );
+            }) : visibleItems.map((item, i) => renderItem(item, canMove
+              ? <MoveButtons first={i === 0} last={i === visibleItems.length - 1} onMove={(dir) => moveItem(i, dir)} />
+              : null))
           )}
         </div>
       </div>

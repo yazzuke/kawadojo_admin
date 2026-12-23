@@ -33,6 +33,11 @@ export const batchesService = {
     return response.data.data;
   },
 
+  // Orden de los productos; lista vacía = volver al de la cotización
+  async setItemsOrder(id: string, itemIds: string[]): Promise<void> {
+    await api.put(`/batches/${id}/items/order`, { item_ids: itemIds });
+  },
+
   async getSummary(): Promise<BatchSummary> {
     const response = await api.get<ApiResponse<BatchSummary>>('/batches/summary');
     return response.data.data;

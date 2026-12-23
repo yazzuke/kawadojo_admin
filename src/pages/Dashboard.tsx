@@ -17,6 +17,7 @@ import {
   ChevronRight,
   type LucideIcon,
 } from 'lucide-react';
+import QuickPaymentLink from '../components/QuickPaymentLink';
 import { useAuth } from '../context/AuthContext';
 import { navItems, canSeeNav, loadVisits, type NavItem } from '../Utils/nav';
 import { orderService } from '../services/orderService';
@@ -295,6 +296,10 @@ export default function Dashboard() {
           </div>
         </div>
       </div>
+
+      <Section title="Cobrar con link de MercadoPago">
+        <QuickPaymentLink />
+      </Section>
 
       {/* 2. Para hacer hoy */}
       <Section title="Para hacer hoy">

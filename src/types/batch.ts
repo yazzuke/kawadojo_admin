@@ -88,22 +88,29 @@ export interface BatchQuote {
 // Lo que hay que corregir para que el lote quede igual a su cotización
 export interface QuoteMatchGroup {
   key: string;
-  kind: 'ficha' | 'code'; // Pasa a otra ficha, o solo se corrige el código
+  // Pasa a otra ficha, solo se corrige el código, se borra o se crea
+  kind: 'ficha' | 'code' | 'remove' | 'add';
   from_code: string | null;
-  to_code: string;
+  to_code: string | null;
   part_name: string | null;
   master: { id: string; name: string } | null;
   prices: number[];
+  cost: number | null;
+  photo: string | null;
   relink: boolean;
-  note: string | null;
-  changes: Array<{ item_id: string; product_id: string; product_name: string; new_name: string | null; price: number; sold: boolean }>;
+  notes: string[];
+  changes: Array<{ item_id: string; product_name: string | null; new_name: string | null; price: number }>;
 }
 
 export interface QuoteMatchPlan {
   quote_number: string;
   problem: string | null; // Por qué no se puede cuadrar solo
+  warnings: string[];     // Lo que no se puede tocar (vendidas, dañadas)
+  incoming: boolean;      // Las nuevas quedan en camino
   groups: QuoteMatchGroup[];
 }
+
+export interface QuoteMatchResult { changed: number; removed: number; added: number; relinked: number }
 
 export interface BatchWithMetrics extends Batch {
   quote?: BatchQuote | null;

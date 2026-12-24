@@ -3,6 +3,7 @@ import type {
   Batch, 
   BatchWithMetrics,
   QuoteMatchPlan,
+  QuoteMatchResult,
   BatchSummary, 
   CreateBatchData, 
   UpdateBatchData, 
@@ -45,8 +46,8 @@ export const batchesService = {
     return response.data.data;
   },
 
-  async applyQuoteMatch(id: string, items: Array<{ item_id: string; price?: number }>, relink: boolean): Promise<{ changed: number; relinked: number }> {
-    const response = await api.post<ApiResponse<{ changed: number; relinked: number }>>(`/batches/${id}/quote-match`, { items, relink });
+  async applyQuoteMatch(id: string, items: Array<{ item_id: string; price?: number }>, relink: boolean): Promise<QuoteMatchResult> {
+    const response = await api.post<ApiResponse<QuoteMatchResult>>(`/batches/${id}/quote-match`, { items, relink });
     return response.data.data;
   },
 

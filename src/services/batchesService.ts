@@ -2,6 +2,7 @@ import api from './api';
 import type { 
   Batch, 
   BatchWithMetrics,
+  QuoteMatchPlan,
   BatchSummary, 
   CreateBatchData, 
   UpdateBatchData, 
@@ -36,6 +37,17 @@ export const batchesService = {
   // Orden de los productos; lista vacía = volver al de la cotización
   async setItemsOrder(id: string, itemIds: string[]): Promise<void> {
     await api.put(`/batches/${id}/items/order`, { item_ids: itemIds });
+  },
+
+  // Cuadrar con la cotización de Impex: primero la vista previa, después aplicar lo escogido
+  async getQuoteMatch(id: string): Promise<QuoteMatchPlan> {
+    const response = await api.get<ApiResponse<QuoteMatchPlan>>(`/batches/${id}/quote-match`);
+    return response.data.data;
+  },
+
+  async applyQuoteMatch(id: string, items: Array<{ item_id: string; price?: number }>, relink: boolean): Promise<{ changed: number; relinked: number }> {
+    const response = await api.post<ApiResponse<{ changed: number; relinked: number }>>(`/batches/${id}/quote-match`, { items, relink });
+    return response.data.data;
   },
 
   async getSummary(): Promise<BatchSummary> {

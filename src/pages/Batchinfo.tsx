@@ -773,7 +773,7 @@ export default function BatchInfoPage({ batchId, onBack, onDeleted }: BatchInfoP
         {!canMove && (
           <p className="text-xs text-gray-500 mb-3">Para subir y bajar piezas, deja el filtro en Todos, sin búsqueda y con el primer orden de la lista.</p>
         )}
-        {batch.quote && <div className="mb-3"><BatchQuoteCheck quote={batch.quote} items={batch.items} /></div>}
+        {batch.quote && <div className="mb-3"><BatchQuoteCheck batchId={batch.id} quote={batch.quote} items={batch.items} onChanged={loadBatch} /></div>}
 
         <div className="space-y-3">
           {visibleItems.length === 0 ? (

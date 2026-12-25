@@ -22,6 +22,9 @@ export interface Kit {
   discount_percent: number;
   fixed_price: number | null;
   active: boolean;
+  show_in_store: boolean; // Sale en kawadojo.com
+  slug: string | null; // kawadojo.com/repuestos/<slug>
+  image_urls: string[]; // La primera es la principal
   units_per_kit: number;
   components: KitComponent[];
   kits_possible: number;
@@ -44,6 +47,7 @@ export interface KitPayload {
   discount_percent: number;
   fixed_price?: number | null;
   active?: boolean;
+  show_in_store?: boolean;
   items: Array<{ master_id: string; quantity: number }>;
 }
 
@@ -70,6 +74,17 @@ export const kitService = {
   },
   async remove(id: string): Promise<void> {
     await api.delete(`/kits/${id}`);
+  },
+  async addPhotos(id: string, files: File[]): Promise<string[]> {
+    const form = new FormData();
+    files.forEach(f => form.append('images', f));
+    const res = await api.post(`/kits/${id}/photos`, form, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 120000 });
+    return res.data.data.image_urls;
+  },
+  // Cambia el orden o quita fotos
+  async setPhotos(id: string, imageUrls: string[]): Promise<string[]> {
+    const res = await api.put(`/kits/${id}/photos`, { image_urls: imageUrls });
+    return res.data.data.image_urls;
   },
   // Qué unidades se venderían (no cambia nada en la base)
   async pick(id: string, count = 1): Promise<KitPick> {

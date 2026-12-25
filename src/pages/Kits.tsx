@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import { AlertTriangle, Boxes, ChevronDown, ChevronUp, Loader2, Pencil, Plus, RefreshCw, Trash2, Truck, X } from 'lucide-react';
+import { AlertTriangle, Boxes, ChevronDown, ChevronUp, ExternalLink, EyeOff, ImagePlus, Loader2, Pencil, Plus, RefreshCw, Trash2, Truck, X } from 'lucide-react';
 import { apiError, productMasterService, type ProductMaster } from '../services/productMasterService';
 import { formatCop, kitService, type Kit, type KitPayload } from '../services/kitService';
 import AiDescriptionBox from '../components/AiDescriptionBox';
 import MasterPicker from '../components/MasterPicker';
 
-const EMPTY: KitPayload = { name: '', description: '', discount_type: 'percent', discount_percent: 5, fixed_price: null, items: [] };
+const EMPTY: KitPayload = { name: '', description: '', discount_type: 'percent', discount_percent: 5, fixed_price: null, show_in_store: true, items: [] };
+const MAX_PHOTO_MB = 15;
 const inputCls = 'w-full bg-[#1e1e1e] border border-gray-700 text-white text-sm rounded-lg px-3 py-2 focus:border-kawa-green outline-none';
 
 // Precio que tendría el kit con lo que se está escribiendo (mismo cálculo que el servidor)
@@ -28,10 +29,33 @@ function KitEditor({ kit, masters, onClose, onSaved }: {
         discount_type: kit.discount_type,
         discount_percent: kit.discount_percent,
         fixed_price: kit.fixed_price,
+        active: kit.active,
+        show_in_store: kit.show_in_store,
         items: kit.components.map(c => ({ master_id: c.master_id, quantity: c.quantity })),
       }
     : EMPTY);
   const [saving, setSaving] = useState(false);
+
+  // Fotos: las guardadas (solo url) y las nuevas (con archivo). Se suben al guardar; la primera es la principal
+  const [photos, setPhotos] = useState<Array<{ url: string; file?: File }>>(() => (kit?.image_urls ?? []).map(url => ({ url })));
+  const fileInput = useRef<HTMLInputElement>(null);
+  const addPhotos = (list: FileList | null) => {
+    const files = Array.from(list ?? []);
+    if (fileInput.current) fileInput.current.value = '';
+    const big = files.filter(f => f.size > MAX_PHOTO_MB * 1024 * 1024);
+    if (big.length) { toast.error(`Cada foto puede pesar máximo ${MAX_PHOTO_MB} MB (${big.map(f => f.name).join(', ')})`); return; }
+    if (photos.filter(p => p.file).length + files.length > 10) { toast.error('Máximo 10 fotos nuevas por vez'); return; }
+    setPhotos(prev => [...prev, ...files.map(file => ({ url: URL.createObjectURL(file), file }))]);
+  };
+  const savePhotos = async (id: string) => {
+    const files = photos.flatMap(p => (p.file ? [p.file] : []));
+    const before = kit?.image_urls ?? [];
+    const uploaded = files.length ? (await kitService.addPhotos(id, files)).slice(-files.length) : [];
+    let next = 0;
+    const final = photos.map(p => (p.file ? uploaded[next++] : p.url));
+    const current = [...before, ...uploaded];
+    if (final.length !== current.length || final.some((u, i) => u !== current[i])) await kitService.setPhotos(id, final);
+  };
 
   const byId = useMemo(() => new Map(masters.map(m => [m.id, m])), [masters]);
   // Precio suelto de referencia de cada ficha: el más común de sus unidades en stock
@@ -80,7 +104,14 @@ function KitEditor({ kit, masters, onClose, onSaved }: {
     if (form.discount_type === 'fixed' && !form.fixed_price) { toast.error('Pon el precio fijo del kit'); return; }
     try {
       setSaving(true);
-      if (kit) await kitService.update(kit.id, form); else await kitService.create(form);
+      const saved = kit ? await kitService.update(kit.id, form) : await kitService.create(form);
+      try {
+        await savePhotos(saved.id);
+      } catch (err) {
+        toast.error(apiError(err, 'El kit se guardó, pero las fotos no. Ábrelo y súbelas otra vez.'));
+        onSaved();
+        return;
+      }
       toast.success(kit ? 'Kit guardado' : 'Kit creado');
       onSaved();
     } catch (err) {
@@ -124,6 +155,31 @@ function KitEditor({ kit, masters, onClose, onSaved }: {
               <p className="text-[11px] text-gray-500 mt-1">Agrega las piezas del kit y aquí te sale el botón para que la IA escriba la descripción.</p>
             )}
           </div>
+          <div>
+            <p className="text-xs text-gray-400 mb-1">Fotos del kit</p>
+            <div className="flex flex-wrap gap-2">
+              {photos.map((p, i) => (
+                <div key={p.url} className={`relative w-24 rounded-lg border-2 overflow-hidden ${i === 0 ? 'border-kawa-green' : 'border-gray-700'}`}>
+                  <img src={p.url} alt={`Foto ${i + 1} del kit`} className="w-full h-20 object-cover" />
+                  <button type="button" onClick={() => setPhotos(prev => prev.filter(x => x !== p))} aria-label={`Quitar foto ${i + 1}`} title="Quitar" className="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/80 text-white hover:bg-red-500 flex items-center justify-center"><X size={13} /></button>
+                  {i === 0
+                    ? <span className="block text-center text-[10px] font-bold bg-kawa-green text-black py-0.5">Principal</span>
+                    : <button type="button" onClick={() => setPhotos(prev => [p, ...prev.filter(x => x !== p)])} className="block w-full text-[10px] text-gray-300 hover:text-white bg-[#1e1e1e] py-0.5">Hacer principal</button>}
+                </div>
+              ))}
+              <button type="button" onClick={() => fileInput.current?.click()} className="w-24 min-h-24 rounded-lg border border-dashed border-gray-600 text-gray-400 hover:text-white hover:border-kawa-green flex flex-col items-center justify-center gap-1 text-[11px]">
+                <ImagePlus size={18} /> Agregar fotos
+              </button>
+              <input ref={fileInput} type="file" accept="image/*,.heic,.heif" multiple hidden onChange={e => addPhotos(e.target.files)} />
+            </div>
+            <p className="text-[11px] text-gray-500 mt-1">
+              {photos.length ? 'Se guardan con el kit.' : 'Sin fotos, la tienda muestra las de las piezas juntas.'}
+            </p>
+          </div>
+          <label className="flex items-start gap-2 text-sm text-white cursor-pointer">
+            <input type="checkbox" checked={form.show_in_store ?? true} onChange={e => setForm(f => ({ ...f, show_in_store: e.target.checked }))} className="mt-1 accent-[#62be1b]" />
+            <span>Mostrar en la tienda<span className="block text-[11px] text-gray-500">Sale en kawadojo.com y el cliente lo puede comprar completo al precio del kit.</span></span>
+          </label>
           <div>
             <label className="block text-xs text-gray-400 mb-1">Precio del kit</label>
             <div className="flex bg-[#1a1a1a] border border-gray-800 rounded-lg p-1 w-fit mb-2">
@@ -232,7 +288,7 @@ export default function KitsPage() {
           <h1 className="text-2xl font-bold text-white flex items-center gap-2"><Boxes size={22} className="text-kawa-green" /> Kits</h1>
           <p className="text-sm text-gray-400 mt-1 max-w-2xl">
             Combos armados con fichas (ej. 3 discos A + 2 discos B). Cada pieza se sigue vendiendo suelta; aquí ves cuántos kits salen
-            de tu inventario, a qué precio y cuánto ganas. Para venderlo, usa "Agregar kit" en Nueva orden.
+            de tu inventario, a qué precio y cuánto ganas. Los que marques salen en la tienda. Para venderlo tú, usa "Agregar kit" en Nueva orden.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -266,9 +322,13 @@ export default function KitsPage() {
             return (
               <div key={k.id} className="bg-kawa-gray border border-gray-800 rounded-xl p-4 flex flex-col gap-3">
                 <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
+                  {k.image_urls?.[0] && <img src={k.image_urls[0]} alt="" loading="lazy" className="w-14 h-14 rounded-lg object-cover shrink-0" />}
+                  <div className="min-w-0 flex-1">
                     <h3 className="text-white font-semibold">{k.name}</h3>
                     <p className="text-[11px] text-gray-500">{k.units_per_kit} piezas{k.models.length ? ` · ${k.models.map(m => m.name).join(', ')}` : ''}</p>
+                    {k.show_in_store && k.slug
+                      ? <a href={`https://kawadojo.com/repuestos/${k.slug}`} target="_blank" rel="noopener noreferrer" className="text-[11px] text-kawa-green hover:underline inline-flex items-center gap-1">En la tienda <ExternalLink size={11} /></a>
+                      : <span className="text-[11px] text-gray-500 inline-flex items-center gap-1">{k.show_in_store ? 'En la tienda' : <><EyeOff size={11} /> No sale en la tienda</>}</span>}
                   </div>
                   <div className="flex gap-1 shrink-0">
                     <button onClick={() => setEditing(k)} className="p-1.5 text-gray-400 hover:text-white"><Pencil size={15} /></button>

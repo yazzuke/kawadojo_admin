@@ -18,6 +18,7 @@ interface Initial {
   full_description?: string | null;
   category_id?: string | null;
   oem_code?: string | null;
+  units_per_bike?: number | null; // Cuántas lleva la moto
   photo_product_id?: string | null;
   image_urls?: string[]; // Fotos propias de la ficha
   model_ids?: string[]; // Motos guardadas en la ficha
@@ -92,6 +93,7 @@ export default function MasterEditor({ products: rawProducts, options, categorie
   const [fullDescription, setFullDescription] = useState(initial?.full_description ?? options.full_descriptions[0]?.value ?? '');
   const [fullOpen, setFullOpen] = useState(false);
   const [categoryId, setCategoryId] = useState(initial?.category_id ?? options.category_id ?? '');
+  const [unitsPerBike, setUnitsPerBike] = useState(String(initial?.units_per_bike ?? ''));
   const [oem, setOem] = useState(initial?.oem_code ?? options.oem_codes[0]?.value ?? '');
   const [tag, setTag] = useState(initial?.group_tag ?? options.group_tags[0]?.value ?? '');
   const [photoId, setPhotoId] = useState(initial?.photo_product_id ?? options.photo_product_id ?? '');
@@ -217,6 +219,7 @@ export default function MasterEditor({ products: rawProducts, options, categorie
           full_description: fullDescription.trim() || null,
           category_id: categoryId || null,
           oem_code: oem.trim() || null,
+        units_per_bike: Number(unitsPerBike) || null,
           photo_product_id: null,
           model_ids: [...modelIds],
           product_ids: [],
@@ -264,6 +267,7 @@ export default function MasterEditor({ products: rawProducts, options, categorie
         full_description: fullDescription.trim() || null,
         category_id: categoryId || null,
         oem_code: oem.trim() || null,
+        units_per_bike: Number(unitsPerBike) || null,
         photo_product_id: photoId || null,
         model_ids: [...modelIds],
         product_ids: chosen.map(p => p.id),
@@ -358,6 +362,11 @@ export default function MasterEditor({ products: rawProducts, options, categorie
             )}
           </Section>
         </div>
+
+        <Section title="Cuántas lleva la moto">
+          <input type="number" min={1} max={99} value={unitsPerBike} onChange={e => setUnitsPerBike(e.target.value)} className={inputCls} placeholder="Ej. 3" aria-label="Cuántas lleva la moto" />
+          <p className="text-[11px] text-gray-500">Sale en la tienda ("la moto lleva 3") y llena la cantidad al armar kits. En Diagramas se llena sola.</p>
+        </Section>
 
         <Section title="Tag de la tienda">
           <input value={tag} onChange={e => setTag(e.target.value)} className={`${inputCls} font-mono`} placeholder={tagFromName(name)} />

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { AlertTriangle, Boxes, ChevronDown, ChevronUp, ExternalLink, EyeOff, ImagePlus, Loader2, Pencil, Plus, RefreshCw, Trash2, Truck, X } from 'lucide-react';
 import { apiError, productMasterService, type ProductMaster } from '../services/productMasterService';
 import { formatCop, kitService, type Kit, type KitPayload } from '../services/kitService';
+import type { KitDraft } from '../services/diagramService';
 import AiDescriptionBox from '../components/AiDescriptionBox';
 import MasterPicker from '../components/MasterPicker';
 
@@ -16,8 +18,9 @@ const previewPrice = (listPrice: number, form: KitPayload) =>
     ? form.fixed_price
     : Math.round((listPrice * (1 - (form.discount_percent || 0) / 100)) / 1000) * 1000;
 
-function KitEditor({ kit, masters, onClose, onSaved }: {
+function KitEditor({ kit, draft, masters, onClose, onSaved }: {
   kit: Kit | null;
+  draft?: KitDraft | null; // Kit nuevo ya medio armado (desde Diagramas o la IA)
   masters: ProductMaster[];
   onClose: () => void;
   onSaved: () => void;
@@ -33,7 +36,7 @@ function KitEditor({ kit, masters, onClose, onSaved }: {
         show_in_store: kit.show_in_store,
         items: kit.components.map(c => ({ master_id: c.master_id, quantity: c.quantity })),
       }
-    : EMPTY);
+    : { ...EMPTY, ...draft });
   const [saving, setSaving] = useState(false);
 
   // Fotos: las guardadas (solo url) y las nuevas (con archivo). Se suben al guardar; la primera es la principal
@@ -85,7 +88,7 @@ function KitEditor({ kit, masters, onClose, onSaved }: {
 
   const addMaster = (id: string) => {
     if (!id || form.items.some(i => i.master_id === id)) return;
-    setForm(f => ({ ...f, items: [...f.items, { master_id: id, quantity: 1 }] }));
+    setForm(f => ({ ...f, items: [...f.items, { master_id: id, quantity: byId.get(id)?.units_per_bike ?? 1 }] }));
   };
   const move = (index: number, step: -1 | 1) => setForm(f => {
     const items = [...f.items];
@@ -224,7 +227,7 @@ function KitEditor({ kit, masters, onClose, onSaved }: {
                     <p className="text-sm text-white">{m?.name ?? 'Ficha borrada'}</p>
                     <p className="text-[11px] text-gray-500">
                       {m && <span className={m.oem_code ? 'font-mono text-kawa-green' : 'text-yellow-400'}>{m.oem_code || 'Sin código'}</span>}
-                      {' '}· {formatCop(unitPrice(m))} c/u · {stock} en stock
+                      {' '}· {formatCop(unitPrice(m))} c/u · {stock} en stock{m?.units_per_bike ? ` · la moto lleva ${m.units_per_bike}` : ''}
                     </p>
                   </div>
                   <button onClick={() => removeItem(i.master_id)} className="text-gray-500 hover:text-red-400"><X size={16} /></button>
@@ -254,7 +257,13 @@ export default function KitsPage() {
   const [kits, setKits] = useState<Kit[]>([]);
   const [masters, setMasters] = useState<ProductMaster[]>([]);
   const [loading, setLoading] = useState(true);
-  const [editing, setEditing] = useState<Kit | 'new' | null>(null);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [draft, setDraft] = useState<KitDraft | null>((location.state as { draft?: KitDraft } | null)?.draft ?? null);
+  const [editing, setEditing] = useState<Kit | 'new' | null>(draft ? 'new' : null);
+  // El borrador se usa una sola vez: al recargar la página no vuelve a salir
+  useEffect(() => { if (location.state) navigate('.', { replace: true, state: null }); }, [location.state, navigate]);
+  const edit = (what: Kit | 'new' | null) => { setDraft(null); setEditing(what); };
 
   const load = useCallback(async () => {
     try {
@@ -292,7 +301,7 @@ export default function KitsPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <button onClick={() => setEditing('new')} className="flex items-center gap-2 text-sm font-semibold bg-kawa-green text-black px-3 py-2 rounded-lg hover:bg-kawa-green-light">
+          <button onClick={() => edit('new')} className="flex items-center gap-2 text-sm font-semibold bg-kawa-green text-black px-3 py-2 rounded-lg hover:bg-kawa-green-light">
             <Plus size={15} /> Nuevo kit
           </button>
           <button onClick={load} disabled={loading} className="flex items-center gap-2 text-sm text-gray-300 hover:text-white px-3 py-2 border border-gray-700 rounded-lg">
@@ -305,9 +314,10 @@ export default function KitsPage() {
         <KitEditor
           key={editing === 'new' ? 'new' : editing.id}
           kit={editing === 'new' ? null : editing}
+          draft={draft}
           masters={masters}
-          onClose={() => setEditing(null)}
-          onSaved={() => { setEditing(null); load(); }}
+          onClose={() => edit(null)}
+          onSaved={() => { edit(null); load(); }}
         />
       )}
 
@@ -331,7 +341,7 @@ export default function KitsPage() {
                       : <span className="text-[11px] text-gray-500 inline-flex items-center gap-1">{k.show_in_store ? 'En la tienda' : <><EyeOff size={11} /> No sale en la tienda</>}</span>}
                   </div>
                   <div className="flex gap-1 shrink-0">
-                    <button onClick={() => setEditing(k)} className="p-1.5 text-gray-400 hover:text-white"><Pencil size={15} /></button>
+                    <button onClick={() => edit(k)} className="p-1.5 text-gray-400 hover:text-white"><Pencil size={15} /></button>
                     <button onClick={() => remove(k)} className="p-1.5 text-gray-500 hover:text-red-400"><Trash2 size={15} /></button>
                   </div>
                 </div>

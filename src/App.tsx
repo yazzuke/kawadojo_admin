@@ -23,6 +23,7 @@ import AiCompatibilityPage from './pages/AiCompatibility';
 import ImpexQuotesPage from './pages/ImpexQuotes';
 import ProductMastersPage from './pages/ProductMasters';
 import KitsPage from './pages/Kits';
+import DiagramsPage from './pages/Diagrams';
 import CustomerRequestsPage from './pages/CustomerRequests';
 import CustomerQuotesPage from './pages/CustomerQuotes';
 import AnalyticsPage from './pages/Analytics';
@@ -61,6 +62,7 @@ function App() {
               <Route path="/impex-cotizaciones" element={<ImpexQuotesPage />} />
               <Route path="/fichas" element={<ProductMastersPage />} />
               <Route path="/kits" element={<KitsPage />} />
+              <Route path="/diagramas" element={<DiagramsPage />} />
               <Route path="/solicitudes" element={<CustomerRequestsPage />} />
               <Route path="/cotizaciones-clientes" element={<CustomerQuotesPage />} />
               <Route path="/analitica" element={<AnalyticsPage />} />

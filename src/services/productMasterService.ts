@@ -51,6 +51,7 @@ export interface ProductMaster {
   full_description: string | null;
   category: { id: string; name: string } | null;
   oem_code: string | null;
+  units_per_bike?: number | null; // Cuántas lleva la moto
   photo_product_id: string | null;
   image_urls?: string[]; // Fotos propias de la ficha (la primera es la principal)
   products: MasterProductRow[];
@@ -66,6 +67,7 @@ export interface UnifyPayload {
   full_description?: string | null;
   category_id?: string | null;
   oem_code?: string | null;
+  units_per_bike?: number | null;
   photo_product_id?: string | null;
   model_ids?: string[];
   product_ids: string[];

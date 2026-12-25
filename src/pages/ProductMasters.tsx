@@ -242,6 +242,7 @@ export default function ProductMastersPage() {
                         full_description: m.full_description,
                         category_id: m.category?.id ?? null,
                         oem_code: m.oem_code,
+                        units_per_bike: m.units_per_bike,
                         photo_product_id: m.photo_product_id,
                         image_urls: m.image_urls ?? [],
                         model_ids: m.model_ids,

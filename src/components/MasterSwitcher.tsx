@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ArrowRight, Layers, Loader2, Search, Undo2 } from 'lucide-react';
 import type { ProductMaster } from '../services/productMasterService';
+import { searchMasters } from '../Utils/masterSearch';
 
 interface Props {
   masters: ProductMaster[];
@@ -21,7 +22,6 @@ interface Props {
 }
 
 const money = (n: number) => `$${Math.round(n).toLocaleString('es-CO')}`;
-const plain = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const stockOf = (m: ProductMaster) => m.products.filter(p => p.in_stock).length;
 
 // Al editar una unidad: muestra su ficha y deja pasarla a otra (ej. se creó como Separador B y era el A)
@@ -32,16 +32,9 @@ export default function MasterSwitcher({
   const [open, setOpen] = useState(false);
   const [term, setTerm] = useState('');
 
-  const results = useMemo(() => {
-    const words = plain(term).split(/\s+/).filter(Boolean);
-    const list = masters.filter(m => m.id !== current?.id);
-    if (!words.length) return [];
-    return list.filter(m => {
-      const code = plain(m.oem_code || '');
-      const text = `${plain(m.name)} ${code} ${code.replace(/-/g, '')}`;
-      return words.every(w => text.includes(w));
-    }).slice(0, 15);
-  }, [masters, term, current]);
+  const results = useMemo(() => (
+    term.trim() ? searchMasters(masters.filter(m => m.id !== current?.id), term).slice(0, 15) : []
+  ), [masters, term, current]);
 
   // Precios que ya tienen las otras unidades de la ficha nueva, en la misma condición
   const prices = useMemo(() => {

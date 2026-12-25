@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
-import { AlertTriangle, Boxes, Loader2, Pencil, Plus, RefreshCw, Trash2, Truck, X } from 'lucide-react';
+import { AlertTriangle, Boxes, ChevronDown, ChevronUp, Loader2, Pencil, Plus, RefreshCw, Trash2, Truck, X } from 'lucide-react';
 import { apiError, productMasterService, type ProductMaster } from '../services/productMasterService';
 import { formatCop, kitService, type Kit, type KitPayload } from '../services/kitService';
 import AiDescriptionBox from '../components/AiDescriptionBox';
+import MasterPicker from '../components/MasterPicker';
 
 const EMPTY: KitPayload = { name: '', description: '', discount_type: 'percent', discount_percent: 5, fixed_price: null, items: [] };
 const inputCls = 'w-full bg-[#1e1e1e] border border-gray-700 text-white text-sm rounded-lg px-3 py-2 focus:border-kawa-green outline-none';
@@ -30,7 +31,6 @@ function KitEditor({ kit, masters, onClose, onSaved }: {
         items: kit.components.map(c => ({ master_id: c.master_id, quantity: c.quantity })),
       }
     : EMPTY);
-  const [adding, setAdding] = useState('');
   const [saving, setSaving] = useState(false);
 
   const byId = useMemo(() => new Map(masters.map(m => [m.id, m])), [masters]);
@@ -45,6 +45,7 @@ function KitEditor({ kit, masters, onClose, onSaved }: {
   };
   const listPrice = form.items.reduce((s, i) => s + unitPrice(byId.get(i.master_id)) * i.quantity, 0);
   const price = previewPrice(listPrice, form);
+  const noPrice = form.discount_type === 'fixed' && !form.fixed_price;
 
   // Para la IA: qué piezas trae el kit, sus códigos y las motos que tienen en común
   const chosen = form.items.map(i => ({ ...i, master: byId.get(i.master_id) })).filter(i => i.master);
@@ -55,14 +56,20 @@ function KitEditor({ kit, masters, onClose, onSaved }: {
   const aiContext = chosen.length
     ? `Es un KIT (combo) que se vende completo y trae: ${chosen.map(c => `${c.quantity} × ${c.master!.name}${c.master!.oem_code ? ` (OEM ${c.master!.oem_code})` : ''}`).join(', ')}. `
       + `Son ${chosen.reduce((s, c) => s + c.quantity, 0)} piezas en total. Las piezas también se venden sueltas`
-      + (listPrice > price ? `; comprando el kit el cliente se ahorra ${formatCop(listPrice - price)}` : '')
+      + (!noPrice && listPrice > price ? `; comprando el kit el cliente se ahorra ${formatCop(listPrice - price)}` : '')
     : '';
 
   const addMaster = (id: string) => {
     if (!id || form.items.some(i => i.master_id === id)) return;
     setForm(f => ({ ...f, items: [...f.items, { master_id: id, quantity: 1 }] }));
-    setAdding('');
   };
+  const move = (index: number, step: -1 | 1) => setForm(f => {
+    const items = [...f.items];
+    const to = index + step;
+    if (!items[to]) return f;
+    [items[index], items[to]] = [items[to], items[index]];
+    return { ...f, items };
+  });
   const setQty = (id: string, q: number) =>
     setForm(f => ({ ...f, items: f.items.map(i => (i.master_id === id ? { ...i, quantity: Math.max(1, Math.min(50, q || 1)) } : i)) }));
   const removeItem = (id: string) => setForm(f => ({ ...f, items: f.items.filter(i => i.master_id !== id) }));
@@ -146,31 +153,35 @@ function KitEditor({ kit, masters, onClose, onSaved }: {
           <label className="block text-xs text-gray-400">Piezas del kit (fichas y cuántas lleva)</label>
           <div className="border border-gray-800 rounded-lg divide-y divide-gray-800">
             {!form.items.length && <p className="text-sm text-gray-500 p-3">Agrega las fichas que forman el kit.</p>}
-            {form.items.map(i => {
+            {form.items.map((i, index) => {
               const m = byId.get(i.master_id);
               const stock = m?.products.filter(p => p.in_stock && !p.is_incoming).length ?? 0;
               return (
                 <div key={i.master_id} className="flex items-center gap-2 px-3 py-2">
+                  <div className="flex flex-col text-gray-500">
+                    <button type="button" onClick={() => move(index, -1)} disabled={index === 0} aria-label="Subir" title="Subir" className="hover:text-white disabled:opacity-25"><ChevronUp size={16} /></button>
+                    <button type="button" onClick={() => move(index, 1)} disabled={index === form.items.length - 1} aria-label="Bajar" title="Bajar" className="hover:text-white disabled:opacity-25"><ChevronDown size={16} /></button>
+                  </div>
                   <input type="number" min={1} max={50} value={i.quantity} onChange={e => setQty(i.master_id, Number(e.target.value))} className="w-16 bg-[#1e1e1e] border border-gray-700 text-white text-sm rounded px-2 py-1" />
                   <span className="text-gray-500 text-sm">×</span>
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm text-white truncate">{m?.name ?? 'Ficha borrada'}</p>
-                    <p className="text-[11px] text-gray-500">{formatCop(unitPrice(m))} c/u · {stock} en stock</p>
+                    <p className="text-sm text-white">{m?.name ?? 'Ficha borrada'}</p>
+                    <p className="text-[11px] text-gray-500">
+                      {m && <span className={m.oem_code ? 'font-mono text-kawa-green' : 'text-yellow-400'}>{m.oem_code || 'Sin código'}</span>}
+                      {' '}· {formatCop(unitPrice(m))} c/u · {stock} en stock
+                    </p>
                   </div>
                   <button onClick={() => removeItem(i.master_id)} className="text-gray-500 hover:text-red-400"><X size={16} /></button>
                 </div>
               );
             })}
           </div>
-          <select value={adding} onChange={e => addMaster(e.target.value)} className={inputCls}>
-            <option value="">+ Agregar ficha…</option>
-            {available.map(m => <option key={m.id} value={m.id}>{m.name}{m.oem_code ? ` · ${m.oem_code}` : ''}</option>)}
-          </select>
+          <MasterPicker masters={available} onPick={addMaster} />
           {form.items.length > 0 && (
             <div className="bg-[#1a1a1a] border border-gray-800 rounded-lg p-3 text-sm space-y-1">
               <div className="flex justify-between text-gray-400"><span>Sueltas sumarían</span><span>{formatCop(listPrice)}</span></div>
-              <div className="flex justify-between text-white font-semibold"><span>Precio del kit</span><span className="text-kawa-green">{formatCop(price)}</span></div>
-              {listPrice > price && <p className="text-[11px] text-gray-500">El cliente se ahorra {formatCop(listPrice - price)}. Costo y ganancia exactos aparecen al guardar.</p>}
+              <div className="flex justify-between text-white font-semibold"><span>Precio del kit</span>{noPrice ? <span className="text-yellow-400">Falta el precio fijo</span> : <span className="text-kawa-green">{formatCop(price)}</span>}</div>
+              {!noPrice && listPrice > price && <p className="text-[11px] text-gray-500">El cliente se ahorra {formatCop(listPrice - price)}. Costo y ganancia exactos aparecen al guardar.</p>}
             </div>
           )}
           <button onClick={save} disabled={saving} className="w-full flex items-center justify-center gap-2 bg-kawa-green text-black font-bold px-4 py-2.5 rounded-lg hover:bg-kawa-green-light disabled:opacity-50">
@@ -288,7 +299,9 @@ export default function KitsPage() {
                 <ul className="text-xs divide-y divide-gray-800 border-t border-gray-800">
                   {k.components.map(c => (
                     <li key={c.master_id} className="flex justify-between gap-2 py-1.5">
-                      <span className="text-gray-300 truncate">{c.quantity} × {c.name}</span>
+                      <span className="text-gray-300 truncate" title={c.name}>
+                        {c.quantity} × {c.oem_code && <span className="font-mono text-kawa-green">{c.oem_code}</span>} {c.name}
+                      </span>
                       <span className={c.available >= c.quantity ? 'text-gray-500' : 'text-red-300'}>{c.available} disp.{c.incoming ? ` +${c.incoming}` : ''}</span>
                     </li>
                   ))}
